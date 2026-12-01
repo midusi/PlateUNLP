@@ -1,8 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { useRef, useState } from "react"
 import type { z } from "zod"
 import { FITSExportButton } from "~/components/FITSExportButton"
 import { TextAreaFieldWithKnown } from "~/components/forms/textarea-field-with-known"
+import { Button } from "~/components/ui/button"
 import { Card, CardContent, CardFooter, CardTitle } from "~/components/ui/card"
 import { useAppForm } from "~/hooks/use-app-form"
 import { useGlobalStore } from "~/hooks/use-global-store"
@@ -13,13 +14,14 @@ import {
   plateMetadataFields,
 } from "~/lib/fits-export-fields"
 import { formatObservation } from "~/lib/format"
-import { notifyError } from "~/lib/notifications"
+import { notifyError, notifySucces } from "~/lib/notifications"
 import { CustomError } from "~/lib/utils"
 import { getPlateMetadata } from "~/routes/_app/plate.$plateId/-actions/get-plate-metadata"
 import { getPlateName } from "~/routes/_app/plate.$plateId/-actions/get-plate-name"
 import { getProjectName } from "~/routes/_app/project.$projectId/-actions/get-project-name"
 import { TeoricalSpectrumConfigSchema } from "~/types/calibrate"
 import { getObservationMetadata } from "../-actions/get-observation-metadata"
+import { updateSpectrumsIntensityArr } from "../-actions/update-spectrums-intensity-arr"
 import { getMaterialData } from "./-actions/get-material-data"
 import { getMaterialsNames } from "./-actions/get-materials-names"
 import { getOrAddCalibration } from "./-actions/get-or-add-calibration"
@@ -28,6 +30,11 @@ import { updateCalibration } from "./-actions/update-calibration"
 import { CalibrationSettingsUI, inferenceOptions } from "./-child-forms/CalibrationSettingsUI"
 import { EmpiricalSpectrum } from "./-components/EmpiricalSpectrum"
 import { InferenceAnalysisPanel } from "./-components/InferenceAnalysisPanel"
+import {
+  mirrorIntensityArr,
+  mirrorLampOffsets,
+  mirrorPointsX,
+} from "./-utils/mirror-spectrum-orientation"
 import { updateInferenceFuntionInStore } from "./-utils/updateInferenceFunctionInStore"
 
 export const Route = createFileRoute("/_app/observation/$observationId/calibrate/")({
@@ -88,6 +95,7 @@ export const Route = createFileRoute("/_app/observation/$observationId/calibrate
 })
 
 function RouteComponent() {
+  const router = useRouter()
   const { spectrums, calibration, materialData, listOfMaterials, plateMetadata, initialMetadata } =
     Route.useLoaderData()
 
@@ -98,6 +106,7 @@ function RouteComponent() {
   const [materialArr, setMaterialArr] = useState<
     { wavelength: number; material: string; intensity: number }[]
   >(materialData?.arr ?? [])
+  const [isMirroringX, setIsMirroringX] = useState(false)
 
   const [pixelToWavelengthFunction, setPixelToWavelengthFunction] = useGlobalStore((s) => [
     s.pixelToWavelengthFunction,
@@ -129,6 +138,12 @@ function RouteComponent() {
         intensity: n,
       })),
     }))
+
+  const mirrorAxisLength = lamps[0]?.data.length || scienceSpectrum.length || 0
+  const hasNegativeWavelengthDirection =
+    !(pixelToWavelengthFunction instanceof CustomError) &&
+    mirrorAxisLength > 1 &&
+    pixelToWavelengthFunction(mirrorAxisLength - 1) - pixelToWavelengthFunction(0) < 0
 
   const defaultValues: z.output<typeof TeoricalSpectrumConfigSchema> = {
     minWavelength: calibration.minWavelength,
@@ -227,12 +242,80 @@ function RouteComponent() {
     form.setFieldValue("materialPoints", newMaterialPoints)
   }
 
+  async function handleMirrorEmpiricalX() {
+    const spectrumsWithData = spectrums.filter((s) => s.intensityArr.length > 0)
+    if (spectrumsWithData.length === 0) {
+      notifyError("There is no empirical spectrum data to mirror")
+      return
+    }
+
+    const axisLength = lamps[0]?.data.length || scienceSpectrum.length || spectrumsWithData[0].intensityArr.length
+    if (axisLength <= 0) {
+      notifyError("There is no empirical spectrum data to mirror")
+      return
+    }
+
+    setIsMirroringX(true)
+    try {
+      const currentLampPoints =
+        (form.getFieldValue("lampPoints") as { x: number; y: number }[]) ?? []
+      const currentMaterialPoints =
+        (form.getFieldValue("materialPoints") as { x: number; y: number }[]) ?? []
+      const currentLampOffsets =
+        (form.getFieldValue("lampOffsets") as { lampSpectrumId: string; offset: number }[]) ?? []
+
+      const mirroredLampPoints = mirrorPointsX(currentLampPoints, axisLength)
+      const mirroredLampOffsets = mirrorLampOffsets(currentLampOffsets)
+
+      await Promise.all([
+        updateSpectrumsIntensityArr({
+          data: spectrumsWithData.map((s) => ({
+            id: s.id,
+            intensityArr: mirrorIntensityArr(s.intensityArr),
+          })),
+        }),
+        updateCalibration({
+          data: {
+            id: calibration.id,
+            lampPoints: mirroredLampPoints,
+            materialPoints: currentMaterialPoints,
+            lampOffsets: mirroredLampOffsets,
+          },
+        }),
+      ])
+
+      form.setFieldValue("lampPoints", mirroredLampPoints)
+      form.setFieldValue("materialPoints", currentMaterialPoints)
+      form.setFieldValue("lampOffsets", mirroredLampOffsets)
+
+      const selectedFuntionOption = inferenceOptions.find(
+        (f) => f.name === form.getFieldValue("inferenceFunction"),
+      )
+      if (selectedFuntionOption) {
+        updateInferenceFuntionInStore(
+          selectedFuntionOption,
+          form.getFieldValue("deegre"),
+          mirroredLampPoints,
+          currentMaterialPoints,
+          setPixelToWavelengthFunction,
+        )
+      }
+
+      notifySucces("Empirical spectra mirrored")
+      await router.invalidate()
+    } catch (error) {
+      notifyError("Failed to mirror empirical spectra", error)
+    } finally {
+      setIsMirroringX(false)
+    }
+  }
+
   return (
     <>
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-3">
         <Card className="mx-auto w-full px-8 lg:col-span-2">
           <CardContent>
-            <CardTitle className="mb-4">Teorical Comparison Lamp</CardTitle>
+            
             <CalibrationSettingsUI
               form={form}
               materialArr={materialArr}
@@ -241,6 +324,28 @@ function RouteComponent() {
             />
           </CardContent>
           <CardContent>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="mb-0">Teorical Comparison Lamp</CardTitle>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 text-xs"
+                  onClick={handleMirrorEmpiricalX}
+                  disabled={isMirroringX || spectrums.length === 0}
+                  title="Invert empirical spectra in X axis. Useful when the lamp spectrum is inverted (wavelength decreases to the right)."
+                >
+                  <span className="icon-[ph--arrows-left-right-bold] mr-1 size-3.5" />
+                  {isMirroringX ? "Mirroring..." : "Mirror lamp"}
+                </Button>
+              </div>
+            </div>
+            {hasNegativeWavelengthDirection && (
+              <p className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 text-xs">
+                Inverted dispersion detected (wavelength decreases to the right). Use <b>Mirror lamp</b>.
+              </p>
+            )}
             {/* Grafico de interacción para calibrar respecto a lampara teorica */}
             <form.Field name="lampPoints">
               {(fieldLP) => (
