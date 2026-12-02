@@ -14,6 +14,7 @@ export const getObservationMetadata = createServerFn()
         name: string
         OBSERVAT: string
         "OBS-N": string
+        mirrored: boolean
       }
     > => {
       const observation = await db.query.observation.findFirst({
@@ -27,6 +28,7 @@ export const getObservationMetadata = createServerFn()
         name: observation.name,
         OBSERVAT: observation.plate.OBSERVAT,
         "OBS-N": observation["OBS-N"],
+        mirrored: observation.mirrored,
         OBJECT: observation.OBJECT,
         "DATE-OBS": { value: observation["DATE-OBS"], isKnown: observation["DATE-OBS?"] },
         "MAIN-ID": { value: observation["MAIN-ID"], isKnown: observation["MAIN-ID?"] },

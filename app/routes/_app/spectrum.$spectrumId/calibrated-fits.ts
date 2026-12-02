@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { db } from "~/db"
 import { calibratedSpectrumToFITS, observationToFITSFilename, unknownable } from "~/lib/fits"
+import { orientedIntensity } from "~/lib/oriented-intensity"
 import { legendreAlgoritm, linearRegression, piecewiseLinearRegression } from "~/lib/utils"
 
 export const Route = createFileRoute("/_app/spectrum/$spectrumId/calibrated-fits")({
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/calibrated-fits
 
         const { observation } = spectrum
         const calibration = observation.calibration
+        const orientedArr = orientedIntensity(spectrum.intensityArr, observation.mirrored)
         if (!calibration) {
           return new Response("Calibration not found", { status: 404 })
         }
@@ -64,12 +66,12 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/calibrated-fits
           })
         }
 
-        const lastPixel = Math.max(0, spectrum.intensityArr.length - 1)
+        const lastPixel = Math.max(0, orientedArr.length - 1)
         const wavelengthStart = calibrate(0)
         const wavelengthEnd = calibrate(lastPixel)
         const wavelengthStep =
-          spectrum.intensityArr.length > 1
-            ? (wavelengthEnd - wavelengthStart) / (spectrum.intensityArr.length - 1)
+          orientedArr.length > 1
+            ? (wavelengthEnd - wavelengthStart) / (orientedArr.length - 1)
             : 0
 
         const plate = observation.plate
@@ -80,7 +82,7 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/calibrated-fits
           `${spectrum.type}.calibrated`,
         )
 
-        const fits = calibratedSpectrumToFITS(spectrum.intensityArr, {
+        const fits = calibratedSpectrumToFITS(orientedArr, {
           fileName,
           origin: plate.project.name,
           plateNumber: plate["PLATE-N"],

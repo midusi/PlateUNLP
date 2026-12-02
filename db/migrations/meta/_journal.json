@@ -113,6 +113,13 @@
       "when": 1795618795821,
       "tag": "0016_add_lamp_offsets",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796234094820,
+      "tag": "0017_add_observation_mirrored",
+      "breakpoints": true
     }
   ]
 }

@@ -14,27 +14,23 @@ import {
   plateMetadataFields,
 } from "~/lib/fits-export-fields"
 import { formatObservation } from "~/lib/format"
-import { notifyError, notifySucces } from "~/lib/notifications"
+import { notifyError } from "~/lib/notifications"
+import { orientedIntensity } from "~/lib/oriented-intensity"
 import { CustomError } from "~/lib/utils"
 import { getPlateMetadata } from "~/routes/_app/plate.$plateId/-actions/get-plate-metadata"
 import { getPlateName } from "~/routes/_app/plate.$plateId/-actions/get-plate-name"
 import { getProjectName } from "~/routes/_app/project.$projectId/-actions/get-project-name"
 import { TeoricalSpectrumConfigSchema } from "~/types/calibrate"
 import { getObservationMetadata } from "../-actions/get-observation-metadata"
-import { updateSpectrumsIntensityArr } from "../-actions/update-spectrums-intensity-arr"
 import { getMaterialData } from "./-actions/get-material-data"
 import { getMaterialsNames } from "./-actions/get-materials-names"
 import { getOrAddCalibration } from "./-actions/get-or-add-calibration"
 import { getSpectrums } from "./-actions/get-spectrums"
+import { toggleObservationMirrored } from "./-actions/toggle-observation-mirrored"
 import { updateCalibration } from "./-actions/update-calibration"
 import { CalibrationSettingsUI, inferenceOptions } from "./-child-forms/CalibrationSettingsUI"
 import { EmpiricalSpectrum } from "./-components/EmpiricalSpectrum"
 import { InferenceAnalysisPanel } from "./-components/InferenceAnalysisPanel"
-import {
-  mirrorIntensityArr,
-  mirrorLampOffsets,
-  mirrorPointsX,
-} from "./-utils/mirror-spectrum-orientation"
 import { updateInferenceFuntionInStore } from "./-utils/updateInferenceFunctionInStore"
 
 export const Route = createFileRoute("/_app/observation/$observationId/calibrate/")({
@@ -114,12 +110,13 @@ function RouteComponent() {
   ])
 
   const scienceSpectrum =
-    spectrums
-      .find((s) => s.type === "science")
-      ?.intensityArr.map((n, idx) => ({
+    orientedIntensity(
+      spectrums.find((s) => s.type === "science")?.intensityArr ?? [],
+      initialMetadata.mirrored,
+    ).map((n, idx) => ({
         pixel: idx,
         intensity: n,
-      })) ?? []
+      }))
   const scienceSpectrumId = spectrums.find((s) => s.type === "science")?.id
   const lampSpectrumIds = spectrums.filter((s) => s.type === "lamp").map((s) => s.id)
 
@@ -133,7 +130,7 @@ function RouteComponent() {
     .map((s, idx) => ({
       spectrumId: s.id,
       id: idx,
-      data: s.intensityArr.map((n, idx) => ({
+      data: orientedIntensity(s.intensityArr, initialMetadata.mirrored).map((n, idx) => ({
         pixel: idx,
         intensity: n,
       })),
@@ -243,50 +240,22 @@ function RouteComponent() {
   }
 
   async function handleMirrorEmpiricalX() {
-    const spectrumsWithData = spectrums.filter((s) => s.intensityArr.length > 0)
-    if (spectrumsWithData.length === 0) {
-      notifyError("There is no empirical spectrum data to mirror")
-      return
-    }
-
-    const axisLength = lamps[0]?.data.length || scienceSpectrum.length || spectrumsWithData[0].intensityArr.length
-    if (axisLength <= 0) {
+    if (spectrums.length === 0) {
       notifyError("There is no empirical spectrum data to mirror")
       return
     }
 
     setIsMirroringX(true)
     try {
-      const currentLampPoints =
-        (form.getFieldValue("lampPoints") as { x: number; y: number }[]) ?? []
+      const { mirrored, lampPoints, lampOffsets } = await toggleObservationMirrored({
+        data: { observationId: calibration.observationId },
+      })
+
       const currentMaterialPoints =
         (form.getFieldValue("materialPoints") as { x: number; y: number }[]) ?? []
-      const currentLampOffsets =
-        (form.getFieldValue("lampOffsets") as { lampSpectrumId: string; offset: number }[]) ?? []
 
-      const mirroredLampPoints = mirrorPointsX(currentLampPoints, axisLength)
-      const mirroredLampOffsets = mirrorLampOffsets(currentLampOffsets)
-
-      await Promise.all([
-        updateSpectrumsIntensityArr({
-          data: spectrumsWithData.map((s) => ({
-            id: s.id,
-            intensityArr: mirrorIntensityArr(s.intensityArr),
-          })),
-        }),
-        updateCalibration({
-          data: {
-            id: calibration.id,
-            lampPoints: mirroredLampPoints,
-            materialPoints: currentMaterialPoints,
-            lampOffsets: mirroredLampOffsets,
-          },
-        }),
-      ])
-
-      form.setFieldValue("lampPoints", mirroredLampPoints)
-      form.setFieldValue("materialPoints", currentMaterialPoints)
-      form.setFieldValue("lampOffsets", mirroredLampOffsets)
+      form.setFieldValue("lampPoints", lampPoints)
+      form.setFieldValue("lampOffsets", lampOffsets)
 
       const selectedFuntionOption = inferenceOptions.find(
         (f) => f.name === form.getFieldValue("inferenceFunction"),
@@ -295,13 +264,11 @@ function RouteComponent() {
         updateInferenceFuntionInStore(
           selectedFuntionOption,
           form.getFieldValue("deegre"),
-          mirroredLampPoints,
+          lampPoints,
           currentMaterialPoints,
           setPixelToWavelengthFunction,
         )
       }
-
-      notifySucces("Empirical spectra mirrored")
       await router.invalidate()
     } catch (error) {
       notifyError("Failed to mirror empirical spectra", error)
