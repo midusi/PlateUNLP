@@ -311,6 +311,16 @@ tooltip"), not just the outcome ("mostrar la longitud de onda"). This is the sin
 edit made to issues drafted here — vague or neutral solution sections get tightened into a
 concrete pick every time.
 
+**Review comments on someone else's PR are short and scenario-first.** The author is usually a
+student who reads the comment as a guide, not as a report. Open with one sentence on what already
+works, then describe the user's path on screen that reproduces the problem (the maintainer attaches
+the screenshots, so leave the place for them), say the cause tentatively ("puede que…") without
+internal variable or function names, and propose a single fix by analogy with something that
+already exists (for example "similar a como funciona la rotación"), followed by a short numbered
+"Considerar:" list. Keep the measured tables and code-level analysis out of the comment unless
+asked; the numbers rule above is for issues. If the maintainer edits a comment you posted, read
+their version (`gh api repos/midusi/PlateUNLP/issues/comments/<id>`) and never overwrite it.
+
 **Labels used for triage** (beyond the stock set): `ai-review` (see above) and `usable-minima`,
 which marks an issue as required for a first version usable end-to-end through calibration. Don't
 self-apply `usable-minima` when drafting a new issue — it reflects a maintainer's prioritization
