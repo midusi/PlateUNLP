@@ -3,6 +3,7 @@ import JSZip from "jszip"
 import { db } from "~/db"
 import { extractedSpectrumToFITS, observationToFITSFilename } from "~/lib/fits"
 import { extractedSpectrumMetadata } from "~/lib/fits/from-db"
+import { orientedIntensity } from "~/lib/oriented-intensity"
 
 // Ruta que devuelve un .zip con un FITS 1D (las intensidades extraidas) por cada espectro.
 export const Route = createFileRoute("/_app/observation/$observationId/extracted-fits")({
@@ -52,7 +53,7 @@ export const Route = createFileRoute("/_app/observation/$observationId/extracted
             `${typeLabel}.extracted`,
           )
           const fits = extractedSpectrumToFITS(
-            spectrum.intensityArr,
+            orientedIntensity(spectrum.intensityArr, observation.mirrored),
             extractedSpectrumMetadata(plate, observation, fileName),
           )
           zip.file(fileName, fits.toBuffer())

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { db } from "~/db"
 import { extractedSpectrumToFITS, observationToFITSFilename } from "~/lib/fits"
 import { extractedSpectrumMetadata } from "~/lib/fits/from-db"
+import { orientedIntensity } from "~/lib/oriented-intensity"
 
 export const Route = createFileRoute("/_app/spectrum/$spectrumId/fits")({
   server: {
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/fits")({
         )
 
         const fits = extractedSpectrumToFITS(
-          spectrum.intensityArr,
+          orientedIntensity(spectrum.intensityArr, observation.mirrored),
           extractedSpectrumMetadata(plate, observation, fileName),
         )
 
