@@ -1,0 +1,1 @@
+ALTER TABLE `observation` ADD `mirrored` integer DEFAULT false NOT NULL;
