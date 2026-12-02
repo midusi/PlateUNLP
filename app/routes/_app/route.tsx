@@ -162,7 +162,7 @@ function RouteComponent() {
           </div>
         </div>
       </header>
-      <div className="flex w-full flex-1 flex-col overflow-y-auto bg-accent">
+       <div data-scroll-container className="flex w-full flex-1 flex-col overflow-y-auto bg-accent">
         <main className={cn("mx-auto flex w-full flex-1 flex-col gap-4 p-4", "max-w-11/12")}>
           <Outlet />
         </main>
