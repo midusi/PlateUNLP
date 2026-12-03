@@ -57,6 +57,49 @@ export const sexasegimal = () =>
     )
 
 /**
+ * Validates a declination value in sexagesimal format (±dd:mm:ss.sss).
+ * The absolute value must be between 0° and 90° inclusive, so values like
+ * `+91:00:00` or `-90:00:01` are rejected.
+ */
+export const declination = () =>
+  sexasegimal().refine(
+    (s) => {
+      const abs = s.replace(/^[+-]/, "")
+      const [degStr, minStr, secStr] = abs.split(":")
+      const deg = Number(degStr)
+      const min = Number(minStr)
+      const sec = Number(secStr ?? 0)
+      const totalDeg = deg + min / 60 + sec / 3600
+      return totalDeg <= 90
+    },
+    "Declination must be between −90° and +90°",
+  )
+
+/**
+ * Validates a Hour Angle value in sexagesimal format (HH:mm:ss.sss).
+ * The value must be between 0 h and 24 h exclusive (i.e. < 24:00:00), with no
+ * sign prefix.  Values like `24:00:00` or `−01:00:00` are rejected.
+ */
+export const hourAngle = () =>
+  z
+    .string()
+    .regex(
+      /^\d{1,2}:[0-5]\d:[0-5]\d(?:\.\d+)?$/g,
+      "Invalid hour angle format, expected HH:mm:ss[.sss] (no sign)",
+    )
+    .refine(
+      (s) => {
+        const [hStr, mStr, sStr] = s.split(":")
+        const h = Number(hStr)
+        const m = Number(mStr)
+        const sec = Number(sStr ?? 0)
+        const totalH = h + m / 60 + sec / 3600
+        return totalH >= 0 && totalH < 24
+      },
+      "Hour angle must be between 0 h and 24 h (exclusive)",
+    )
+
+/**
  * Validates an IANA time zone name (e.g. `America/Argentina/Buenos_Aires`).
  * Uses `TZDate`, the same constructor that `getLocalDateTime` and
  * `toLocalObservationDateTime` rely on, so any value accepted here can be used
@@ -73,3 +116,4 @@ export const ianaTimezone = () =>
         return false
       }
     }, "Invalid IANA time zone, expected a name like America/Argentina/Buenos_Aires")
+    
