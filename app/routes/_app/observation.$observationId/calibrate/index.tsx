@@ -5,6 +5,7 @@ import { FITSExportButton } from "~/components/FITSExportButton"
 import { TextAreaFieldWithKnown } from "~/components/forms/textarea-field-with-known"
 import { Button } from "~/components/ui/button"
 import { Card, CardContent, CardFooter, CardTitle } from "~/components/ui/card"
+import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip"
 import { useAppForm } from "~/hooks/use-app-form"
 import { useGlobalStore } from "~/hooks/use-global-store"
 import { breadcrumb } from "~/lib/breadcrumbs"
@@ -294,6 +295,22 @@ function RouteComponent() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="mb-0">Teorical Comparison Lamp</CardTitle>
               <div className="flex items-center gap-1.5">
+                {hasNegativeWavelengthDirection && (
+                  <Tooltip>
+                    <TooltipTrigger
+                      type="button"
+                      delay={100}
+                      aria-label="Inverted dispersion detected"
+                      className="flex cursor-help items-center"
+                    >
+                      <span className="icon-[ph--flip-horizontal-bold] size-4 text-amber-600" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      Inverted dispersion detected (wavelength decreases to the right). Use{" "}
+                      <b>Mirror lamp</b>.
+                    </TooltipContent>
+                  </Tooltip>
+                )}
                 <Button
                   type="button"
                   size="sm"
@@ -308,11 +325,6 @@ function RouteComponent() {
                 </Button>
               </div>
             </div>
-            {hasNegativeWavelengthDirection && (
-              <p className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 text-xs">
-                Inverted dispersion detected (wavelength decreases to the right). Use <b>Mirror lamp</b>.
-              </p>
-            )}
             {/* Grafico de interacción para calibrar respecto a lampara teorica */}
             <form.Field name="lampPoints">
               {(fieldLP) => (
