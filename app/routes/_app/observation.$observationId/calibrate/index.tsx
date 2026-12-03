@@ -5,7 +5,6 @@ import { FITSExportButton } from "~/components/FITSExportButton"
 import { TextAreaFieldWithKnown } from "~/components/forms/textarea-field-with-known"
 import { Button } from "~/components/ui/button"
 import { Card, CardContent, CardFooter, CardTitle } from "~/components/ui/card"
-import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip"
 import { useAppForm } from "~/hooks/use-app-form"
 import { useGlobalStore } from "~/hooks/use-global-store"
 import { breadcrumb } from "~/lib/breadcrumbs"
@@ -17,7 +16,7 @@ import {
 import { formatObservation } from "~/lib/format"
 import { notifyError } from "~/lib/notifications"
 import { orientedIntensity } from "~/lib/oriented-intensity"
-import { CustomError } from "~/lib/utils"
+import { CustomError, cn } from "~/lib/utils"
 import { getPlateMetadata } from "~/routes/_app/plate.$plateId/-actions/get-plate-metadata"
 import { getPlateName } from "~/routes/_app/plate.$plateId/-actions/get-plate-name"
 import { getProjectName } from "~/routes/_app/project.$projectId/-actions/get-project-name"
@@ -294,34 +293,31 @@ function RouteComponent() {
           <CardContent>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="mb-0">Teorical Comparison Lamp</CardTitle>
-              <div className="flex items-center gap-1.5">
-                {hasNegativeWavelengthDirection && (
-                  <Tooltip>
-                    <TooltipTrigger
-                      type="button"
-                      delay={100}
-                      aria-label="Inverted dispersion detected"
-                      className="flex cursor-help items-center"
-                    >
-                      <span className="icon-[ph--flip-horizontal-bold] size-4 text-amber-600" />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      Inverted dispersion detected (wavelength decreases to the right). Use{" "}
-                      <b>Mirror lamp</b>.
-                    </TooltipContent>
-                  </Tooltip>
-                )}
+              <div className="flex items-center rounded-md border bg-background p-1 shadow-xs">
                 <Button
                   type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7 px-2 text-xs"
+                  size="icon"
+                  variant="ghost"
+                  className={cn("size-8", initialMetadata.mirrored && "bg-accent! text-primary!")}
                   onClick={handleMirrorEmpiricalX}
                   disabled={isMirroringX || spectrums.length === 0}
-                  title="Invert empirical spectra in X axis. Useful when the lamp spectrum is inverted (wavelength decreases to the right)."
+                  aria-label="Mirror lamp"
+                  aria-pressed={initialMetadata.mirrored}
+                  title={
+                    hasNegativeWavelengthDirection
+                      ? "Mirror lamp: inverted dispersion detected (wavelength decreases to the right)"
+                      : "Mirror lamp"
+                  }
                 >
-                  <span className="icon-[ph--arrows-left-right-bold] mr-1 size-3.5" />
-                  {isMirroringX ? "Mirroring..." : "Mirror lamp"}
+                  <span
+                    className={cn(
+                      "size-4",
+                      isMirroringX
+                        ? "icon-[ph--spinner-bold] animate-spin"
+                        : "icon-[ph--flip-horizontal-bold]",
+                      hasNegativeWavelengthDirection && "text-amber-600",
+                    )}
+                  />
                 </Button>
               </div>
             </div>
