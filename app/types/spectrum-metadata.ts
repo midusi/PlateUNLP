@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { fitsString, localDate, localDateTime, numericText, sexasegimal } from "./utils"
+import { declination, fitsString, hourAngle, localDate, localDateTime, numericText } from "./utils"
 
 /**
  * Describes a value that the user declared as "missing" or "lost".
@@ -70,16 +70,16 @@ export const ObservationMetadataSchema = z.object({
   "MAIN-ID": knowable(fitsString()),
   SPTYPE: knowable(fitsString()),
   RA: knowable(z.iso.time().or(z.literal(""))), // HH:mm:ss.sss (any precision)
-  DEC: knowable(sexasegimal().or(z.literal(""))), // ±ddd:mm:ss.sss (any precision)
+  DEC: knowable(declination().or(z.literal(""))), // ±ddd:mm:ss.sss (any precision)
   EQUINOX: knowable(fitsString()),
   RA2000: knowable(z.iso.time().or(z.literal(""))), // HH:mm:ss.sss (any precision)
-  DEC2000: knowable(sexasegimal().or(z.literal(""))), // ±ddd:mm:ss.sss (any precision)
+  DEC2000: knowable(declination().or(z.literal(""))), // ±ddd:mm:ss.sss (any precision)
   RA1950: knowable(z.iso.time().or(z.literal(""))), // HH:mm:ss.sss (any precision)
-  DEC1950: knowable(sexasegimal().or(z.literal(""))), // ±ddd:mm:ss.sss (any precision)
+  DEC1950: knowable(declination().or(z.literal(""))), // ±ddd:mm:ss.sss (any precision)
   "DATE-ORG": knowable(localDateTime().or(z.literal(""))),
   JD: knowable(z.string().regex(z.regexes.number).or(z.literal(""))),
   ST: knowable(z.iso.time().or(z.literal(""))), // HH:mm:ss.sss (any precision)
-  HA: knowable(sexasegimal().or(z.literal(""))), // ±ddd:mm:ss.sss (any precision)
+  HA: knowable(hourAngle().or(z.literal(""))), // ±ddd:mm:ss.sss (any precision)
   AIRMASS: knowable(z.string().regex(z.regexes.number).or(z.literal(""))),
   OBJNOTES: knowable(fitsString()),
 })
