@@ -8,6 +8,7 @@ import { Card, CardContent, CardFooter, CardTitle } from "~/components/ui/card"
 import { useAppForm } from "~/hooks/use-app-form"
 import { useGlobalStore } from "~/hooks/use-global-store"
 import { breadcrumb } from "~/lib/breadcrumbs"
+import type { PixelToWavelength } from "~/lib/calibrate-by-lamps"
 import {
   calibrationMetadataFields,
   observationMetadataFields,
@@ -109,6 +110,13 @@ function RouteComponent() {
     s.setPixelToWavelengthFunction,
   ])
 
+  /** Funcion propia de cada lampara; la del store es la de la ciencia (promedio de todas) */
+  const [lampFunctions, setLampFunctions] = useState<(PixelToWavelength | CustomError)[]>([])
+  function functionForLamp(idx: number) {
+    const own = lampFunctions[idx]
+    return typeof own === "function" ? own : pixelToWavelengthFunction
+  }
+
   const scienceSpectrum =
     orientedIntensity(
       spectrums.find((s) => s.type === "science")?.intensityArr ?? [],
@@ -192,12 +200,14 @@ function RouteComponent() {
           const selectedFuntionOption = inferenceOptions.find(
             (f) => f.name === value.inferenceFunction,
           )!
-          updateInferenceFuntionInStore(
-            selectedFuntionOption,
-            value.deegre,
-            value.lampPoints[0] ?? [],
-            value.materialPoints,
-            setPixelToWavelengthFunction,
+          setLampFunctions(
+            updateInferenceFuntionInStore(
+              selectedFuntionOption,
+              value.deegre,
+              value.lampPoints.slice(0, lampSpectrumIds.length),
+              value.materialPoints,
+              setPixelToWavelengthFunction,
+            ),
           )
         }
 
@@ -264,12 +274,14 @@ function RouteComponent() {
         (f) => f.name === form.getFieldValue("inferenceFunction"),
       )
       if (selectedFuntionOption) {
-        updateInferenceFuntionInStore(
-          selectedFuntionOption,
-          form.getFieldValue("deegre"),
-          lampPoints[0] ?? [],
-          currentMaterialPoints,
-          setPixelToWavelengthFunction,
+        setLampFunctions(
+          updateInferenceFuntionInStore(
+            selectedFuntionOption,
+            form.getFieldValue("deegre"),
+            lampPoints.slice(0, lampSpectrumIds.length),
+            currentMaterialPoints,
+            setPixelToWavelengthFunction,
+          ),
         )
       }
       await router.invalidate()
@@ -346,12 +358,18 @@ function RouteComponent() {
                             }))}
                             lampPoints={fieldLP.state.value[idx] ?? []}
                             setLampPoints={(arr: { x: number; y: number }[]) => {
-                              const newLampPoints = [...(fieldLP.state.value ?? [])]
+                              // Sin huecos: marcar primero la lampara 2 dejaba un elemento
+                              // indefinido y el formulario no se guardaba
+                              const current = fieldLP.state.value ?? []
+                              const newLampPoints = Array.from(
+                                { length: Math.max(current.length, idx + 1) },
+                                (_, i) => current[i] ?? [],
+                              )
                               newLampPoints[idx] = arr
                               fieldLP.handleChange(newLampPoints)
                             }}
                             onDeleteIndex={handleDeletePointAtIndex}
-                            pixelToWavelengthFunction={pixelToWavelengthFunction}
+                            pixelToWavelengthFunction={functionForLamp(idx)}
                           />
                         </div>
                       )}
@@ -427,7 +445,7 @@ function RouteComponent() {
             <form.Field name="materialPoints">
               {(fieldMP) => (
                 <InferenceAnalysisPanel
-                  pixelToWavelengthFunction={pixelToWavelengthFunction}
+                  pixelToWavelengthFunction={functionForLamp(0)}
                   lampPoints={fieldLP.state.value[0] ?? []}
                   materialPoints={fieldMP.state.value}
                   onDeleteIndex={handleDeletePointAtIndex}
