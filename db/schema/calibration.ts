@@ -24,7 +24,7 @@ export const calibration = sqliteTable(
     /** Datos de calibracion ingresados */
     lampPoints: text("lampPoints", { mode: "json" })
       .notNull()
-      .$type<{ x: number; y: number }[]>()
+      .$type<{ x: number; y: number }[][]>()
       .default(sql`'[]'`),
     lampOffsets: text("lampOffsets", { mode: "json" })
       .notNull()
