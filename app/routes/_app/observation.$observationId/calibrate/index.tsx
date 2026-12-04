@@ -279,8 +279,8 @@ function RouteComponent() {
 
   return (
     <>
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-3">
-        <Card className="mx-auto w-full px-8 lg:col-span-2">
+      <div className="flex flex-col gap-4 lg:flex-row">
+        <Card className="w-full px-8 lg:min-w-0 lg:flex-1">
           <CardContent>
             
             <CalibrationSettingsUI
