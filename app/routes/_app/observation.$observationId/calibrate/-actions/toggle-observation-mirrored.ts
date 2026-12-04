@@ -40,13 +40,15 @@ export const toggleObservationMirrored = createServerFn({ method: "POST" })
 
     const spectrumLength =
       observation.spectra.find((spectrum) => spectrum.intensityArr.length > 0)?.intensityArr.length ??
-      (observation.calibration.lampPoints.length > 0
-        ? Math.max(...observation.calibration.lampPoints.map((point) => point.x)) + 1
+      (observation.calibration.lampPoints.flat().length > 0
+        ? Math.max(...observation.calibration.lampPoints.flat().map((point) => point.x)) + 1
         : 0)
 
     const mirroredLampPoints =
       spectrumLength > 0
-        ? mirrorPointsX(observation.calibration.lampPoints, spectrumLength)
+        ? observation.calibration.lampPoints.map((pointsByLamp) =>
+            mirrorPointsX(pointsByLamp, spectrumLength),
+          )
         : observation.calibration.lampPoints
 
     const mirroredLampOffsets = mirrorLampOffsets(observation.calibration.lampOffsets)

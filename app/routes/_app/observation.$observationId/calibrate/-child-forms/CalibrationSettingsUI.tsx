@@ -42,7 +42,7 @@ export const CalibrationSettingsUI = withForm({
     inferenceFunction: "Linear regresion",
     deegre: 1,
     materialPoints: [{ x: 1, y: 2 }],
-    lampPoints: [{ x: 1, y: 2 }],
+    lampPoints: [[{ x: 1, y: 2 }]],
     lampOffsets: [{ lampSpectrumId: "", offset: 0 }],
     CALNOTES: { value: "", isKnown: true },
   } as z.output<typeof TeoricalSpectrumConfigSchema>,

@@ -17,7 +17,7 @@ export const updateCalibration = createServerFn()
         .optional(),
       deegre: z.number().min(1, "Degre must be positive integer").optional(),
       materialPoints: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
-      lampPoints: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
+      lampPoints: z.array(z.array(z.object({ x: z.number(), y: z.number() }))).optional(),
       lampOffsets: z
         .array(z.object({ lampSpectrumId: z.string(), offset: z.number().int() }))
         .optional(),
