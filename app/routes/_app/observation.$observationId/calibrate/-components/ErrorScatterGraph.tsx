@@ -25,7 +25,7 @@ const formatNumber = new Intl.NumberFormat("en-US", {
 const getX = (p: { Å: number; E: number }) => p.Å
 const getY = (p: { Å: number; E: number }) => p.E
 
-const margin = { top: 8, right: 14, bottom: 28, left: 50 }
+const margin = { top: 8, right: 14, bottom: 40, left: 50 }
 
 interface ErrorScatterGraphProps {
   pixelToWavelengthFunction: CustomError | ((value: number) => number)
