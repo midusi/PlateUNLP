@@ -120,6 +120,13 @@
       "when": 1796234094820,
       "tag": "0017_add_observation_mirrored",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796344058993,
+      "tag": "0018_migrate_lamp_points_per_lamp",
+      "breakpoints": true
     }
   ]
 }

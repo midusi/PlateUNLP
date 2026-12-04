@@ -195,7 +195,7 @@ function RouteComponent() {
           updateInferenceFuntionInStore(
             selectedFuntionOption,
             value.deegre,
-            value.lampPoints,
+            value.lampPoints[0] ?? [],
             value.materialPoints,
             setPixelToWavelengthFunction,
           )
@@ -228,11 +228,14 @@ function RouteComponent() {
   })
 
   function handleDeletePointAtIndex(index: number) {
-    const lampPoints = (form.getFieldValue("lampPoints") as { x: number; y: number }[]) || []
+    const lampPoints =
+      (form.getFieldValue("lampPoints") as { x: number; y: number }[][]) || []
     const materialPoints =
       (form.getFieldValue("materialPoints") as { x: number; y: number }[]) || []
 
-    const newLampPoints = lampPoints.filter((_, i) => i !== index)
+    const newLampPoints = lampPoints.map((lampPointsBySpectrum) =>
+      lampPointsBySpectrum.filter((_, i) => i !== index),
+    )
     const newMaterialPoints = materialPoints.filter((_, i) => i !== index)
 
     form.setFieldValue("lampPoints", newLampPoints)
@@ -264,7 +267,7 @@ function RouteComponent() {
         updateInferenceFuntionInStore(
           selectedFuntionOption,
           form.getFieldValue("deegre"),
-          lampPoints,
+          lampPoints[0] ?? [],
           currentMaterialPoints,
           setPixelToWavelengthFunction,
         )
@@ -335,23 +338,18 @@ function RouteComponent() {
                         <div>
                           <CardTitle className="mb-1">
                             Empirical Comparison Lamp {idx}
-                            {/* <fieldOffset.StepperField
-                              className="shrink-0"
-                              label="Offset"
-                              min={-100}
-                              max={100}
-                              step={1}
-                            /> */}
                           </CardTitle>
                           <EmpiricalSpectrum
                             data={lamp.data.map((point) => ({
                               pixel: point.pixel + (fieldOffset.state.value ?? 0),
                               intensity: point.intensity,
                             }))}
-                            lampPoints={fieldLP.state.value}
-                            setLampPoints={(arr: { x: number; y: number }[]) =>
-                              fieldLP.handleChange(arr)
-                            }
+                            lampPoints={fieldLP.state.value[idx] ?? []}
+                            setLampPoints={(arr: { x: number; y: number }[]) => {
+                              const newLampPoints = [...(fieldLP.state.value ?? [])]
+                              newLampPoints[idx] = arr
+                              fieldLP.handleChange(newLampPoints)
+                            }}
                             onDeleteIndex={handleDeletePointAtIndex}
                             pixelToWavelengthFunction={pixelToWavelengthFunction}
                           />
@@ -367,8 +365,12 @@ function RouteComponent() {
                     <CardTitle className="mb-1">Empirical Science Spectrum</CardTitle>
                     <EmpiricalSpectrum
                       data={scienceSpectrum}
-                      lampPoints={fieldLP.state.value}
-                      setLampPoints={(arr: { x: number; y: number }[]) => fieldLP.handleChange(arr)}
+                      lampPoints={fieldLP.state.value[0] ?? []}
+                      setLampPoints={(arr: { x: number; y: number }[]) => {
+                        const newLampPoints = [...(fieldLP.state.value ?? [])]
+                        newLampPoints[0] = arr
+                        fieldLP.handleChange(newLampPoints)
+                      }}
                       onDeleteIndex={handleDeletePointAtIndex}
                       pixelToWavelengthFunction={pixelToWavelengthFunction}
                       showLines={false}
@@ -426,7 +428,7 @@ function RouteComponent() {
               {(fieldMP) => (
                 <InferenceAnalysisPanel
                   pixelToWavelengthFunction={pixelToWavelengthFunction}
-                  lampPoints={fieldLP.state.value}
+                  lampPoints={fieldLP.state.value[0] ?? []}
                   materialPoints={fieldMP.state.value}
                   onDeleteIndex={handleDeletePointAtIndex}
                 />

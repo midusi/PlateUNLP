@@ -103,7 +103,20 @@ export const getProjectPlatesStatus = createServerFn()
           metadataCompletion: observation.metadataCompletion,
           spectrumCount: sql<number>`count(${spectrum.id})`,
           extractedSpectrumCount: sql<number>`sum(case when json_array_length(${spectrum.intensityArr}) > 0 then 1 else 0 end)`,
-          calibratedWithPoints: sql<number>`max(case when ${calibration.id} is not null and json_array_length(${calibration.lampPoints}) > 0 and json_array_length(${calibration.materialPoints}) > 0 then 1 else 0 end)`,
+          calibratedWithPoints: sql<number>`max(
+            case
+              when ${calibration.id} is null then 0
+              when json_array_length(${calibration.materialPoints}) = 0 then 0
+              when json_array_length(${calibration.lampPoints}) = 0 then 0
+              when exists (
+                select 1
+                from json_each(${calibration.lampPoints}) as lamp_points_by_spectrum
+                where json_type(lamp_points_by_spectrum.value) = 'array'
+                  and json_array_length(lamp_points_by_spectrum.value) > 0
+              ) then 1
+              else 0
+            end
+          )`,
         })
         .from(observation)
         .innerJoin(plate, eq(plate.id, observation.plateId))

@@ -16,6 +16,12 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/calibrated-fits
                 plate: {
                   with: { observatory: true, project: true },
                 },
+                spectra: {
+                  columns: {
+                    id: true,
+                    type: true,
+                  },
+                },
                 calibration: true,
               },
             },
@@ -30,14 +36,24 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/calibrated-fits
           return new Response("Calibration not found", { status: 404 })
         }
 
+        const lampSpectrumIds = observation.spectra
+          .filter((observationSpectrum) => observationSpectrum.type === "lamp")
+          .map((observationSpectrum) => observationSpectrum.id)
+        const lampPointsBySpectrum = calibration.lampPoints
+        const inferenceLampPoints = lampPointsBySpectrum[0] ?? []
+        const lampPointsForCurrentSpectrum =
+          spectrum.type === "lamp"
+            ? (lampPointsBySpectrum[lampSpectrumIds.indexOf(spectrum.id)] ?? inferenceLampPoints)
+            : inferenceLampPoints
+
         const matches = []
         const smallArr =
-          calibration.lampPoints.length >= calibration.materialPoints.length
+          lampPointsForCurrentSpectrum.length >= calibration.materialPoints.length
             ? calibration.materialPoints
-            : calibration.lampPoints
+            : lampPointsForCurrentSpectrum
         for (let i = 0; i < smallArr.length; i++) {
           matches.push({
-            lamp: calibration.lampPoints[i],
+            lamp: lampPointsForCurrentSpectrum[i],
             material: calibration.materialPoints[i],
           })
         }
