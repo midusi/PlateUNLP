@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { db } from "~/db"
+import { calibrateByLamps } from "~/lib/calibrate-by-lamps"
 import { calibratedSpectrumToFITS, observationToFITSFilename, unknownable } from "~/lib/fits"
 import { orientedIntensity } from "~/lib/oriented-intensity"
 import { legendreAlgoritm, linearRegression, piecewiseLinearRegression } from "~/lib/utils"
@@ -40,42 +41,41 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/calibrated-fits
           .filter((observationSpectrum) => observationSpectrum.type === "lamp")
           .map((observationSpectrum) => observationSpectrum.id)
         const lampPointsBySpectrum = calibration.lampPoints
-        const inferenceLampPoints = lampPointsBySpectrum[0] ?? []
-        const lampPointsForCurrentSpectrum =
+        // Una lampara se calibra con sus puntos; la ciencia, con las funciones de todas las lamparas
+        const lampOffset =
           spectrum.type === "lamp"
-            ? (lampPointsBySpectrum[lampSpectrumIds.indexOf(spectrum.id)] ?? inferenceLampPoints)
-            : inferenceLampPoints
+            ? (calibration.lampOffsets.find((offset) => offset.lampSpectrumId === spectrum.id)
+                ?.offset ?? 0)
+            : 0
+        const pointsToFit =
+          spectrum.type === "lamp"
+            ? [
+                (
+                  lampPointsBySpectrum[lampSpectrumIds.indexOf(spectrum.id)] ??
+                  lampPointsBySpectrum[0] ??
+                  []
+                ).map((point) => ({ x: point.x + lampOffset, y: point.y })),
+              ]
+            : lampPointsBySpectrum.slice(0, lampSpectrumIds.length)
 
-        const matches = []
-        const smallArr =
-          lampPointsForCurrentSpectrum.length >= calibration.materialPoints.length
-            ? calibration.materialPoints
-            : lampPointsForCurrentSpectrum
-        for (let i = 0; i < smallArr.length; i++) {
-          matches.push({
-            lamp: lampPointsForCurrentSpectrum[i],
-            material: calibration.materialPoints[i],
-          })
-        }
-        if (matches.length === 0) {
+        if (
+          calibration.materialPoints.length === 0 ||
+          pointsToFit.every((points) => points.length === 0)
+        ) {
           return new Response("Calibration points not found", { status: 400 })
         }
 
-        const lampOffset =
-          spectrum.type === "lamp"
-            ? (calibration.lampOffsets.find((offset) => offset.lampSpectrumId === spectrum.id)?.offset ?? 0)
-            : 0
-
-        const x = matches.map((match) => match.lamp.x + lampOffset)
-        const y = matches.map((match) => match.material.x)
         let calibrate: (value: number) => number
         try {
-          calibrate =
+          const { combined } = calibrateByLamps(pointsToFit, calibration.materialPoints, (x, y) =>
             calibration.inferenceFunction === "Linear regresion"
               ? linearRegression(x, y)
               : calibration.inferenceFunction === "Piece wise linear regression"
                 ? piecewiseLinearRegression(x, y)
-                : legendreAlgoritm(x, y, calibration.deegre)
+                : legendreAlgoritm(x, y, calibration.deegre),
+          )
+          if (combined instanceof Error) throw combined
+          calibrate = combined
         } catch (error) {
           return new Response(error instanceof Error ? error.message : "Invalid calibration", {
             status: 400,

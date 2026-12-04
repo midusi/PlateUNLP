@@ -1,4 +1,5 @@
-import { CustomError } from "~/lib/utils"
+import { calibrateByLamps } from "~/lib/calibrate-by-lamps"
+import type { CustomError } from "~/lib/utils"
 import type { Point } from "~/types/Point"
 
 export interface InferenceOption {
@@ -8,32 +9,20 @@ export interface InferenceOption {
   needDegree: boolean
 }
 
+/**
+ * Guarda en el store la funcion de la ciencia (promedio de las lamparas) y devuelve la de cada
+ * lampara.
+ */
 export function updateInferenceFuntionInStore(
   funtionOption: InferenceOption,
   deegre: number,
-  lampPoints: Point[],
+  lampPoints: Point[][],
   materialPoints: Point[],
   updateFunction: (arr: ((value: number) => number) | CustomError) => void,
 ) {
-  const matches = []
-  const smallArr = lampPoints.length >= materialPoints.length ? materialPoints : lampPoints
-  for (let i = 0; i < smallArr.length; i++) {
-    matches.push({ lamp: lampPoints[i], material: materialPoints[i] })
-  }
-
-  /** Actualiza la funcion que se usa para inferir las longitudes de onda de los espectros */
-  try {
-    const inferenceFunction = funtionOption.funct(
-      matches.map((val) => val.lamp.x),
-      matches.map((val) => val.material.x),
-      funtionOption.needDegree ? deegre : undefined,
-    )
-    updateFunction(inferenceFunction)
-  } catch (error) {
-    if (error instanceof CustomError) {
-      updateFunction(error)
-    } else {
-      throw error
-    }
-  }
+  const { lamps, combined } = calibrateByLamps(lampPoints, materialPoints, (x, y) =>
+    funtionOption.funct(x, y, funtionOption.needDegree ? deegre : undefined),
+  )
+  updateFunction(combined)
+  return lamps
 }
