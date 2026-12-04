@@ -53,6 +53,22 @@ function calibrationCircle(o: ObservationProgress): CircleState {
   return o.calibratedWithPoints ? "done" : "empty"
 }
 
+/** Pares de correspondencias que necesita una lampara para ajustar su funcion */
+const MIN_MATCHES_PER_LAMP = 2
+
+/** Calibrada: cada lampara de la observacion tiene al menos {@link MIN_MATCHES_PER_LAMP} pares */
+function allLampsHavePoints(
+  lampCount: number,
+  lampPoints: { x: number; y: number }[][] | null,
+  materialPoints: { x: number; y: number }[] | null,
+): boolean {
+  if (lampCount === 0) return false
+  const materials = materialPoints?.length ?? 0
+  return Array.from({ length: lampCount }).every(
+    (_, i) => Math.min(lampPoints?.[i]?.length ?? 0, materials) >= MIN_MATCHES_PER_LAMP,
+  )
+}
+
 function computeSortRank(plateMetadata: CircleState, observations: ObservationStatus[]): number {
   if (plateMetadata !== "done") return 0
   if (observations.length === 0) return 1
@@ -103,20 +119,9 @@ export const getProjectPlatesStatus = createServerFn()
           metadataCompletion: observation.metadataCompletion,
           spectrumCount: sql<number>`count(${spectrum.id})`,
           extractedSpectrumCount: sql<number>`sum(case when json_array_length(${spectrum.intensityArr}) > 0 then 1 else 0 end)`,
-          calibratedWithPoints: sql<number>`max(
-            case
-              when ${calibration.id} is null then 0
-              when json_array_length(${calibration.materialPoints}) = 0 then 0
-              when json_array_length(${calibration.lampPoints}) = 0 then 0
-              when exists (
-                select 1
-                from json_each(${calibration.lampPoints}) as lamp_points_by_spectrum
-                where json_type(lamp_points_by_spectrum.value) = 'array'
-                  and json_array_length(lamp_points_by_spectrum.value) > 0
-              ) then 1
-              else 0
-            end
-          )`,
+          lampCount: sql<number>`sum(case when ${spectrum.type} = 'lamp' then 1 else 0 end)`,
+          lampPoints: calibration.lampPoints,
+          materialPoints: calibration.materialPoints,
         })
         .from(observation)
         .innerJoin(plate, eq(plate.id, observation.plateId))
@@ -145,7 +150,11 @@ export const getProjectPlatesStatus = createServerFn()
         metadataCompletion: row.metadataCompletion,
         spectrumCount: Number(row.spectrumCount) || 0,
         extractedSpectrumCount: Number(row.extractedSpectrumCount) || 0,
-        calibratedWithPoints: Number(row.calibratedWithPoints) > 0,
+        calibratedWithPoints: allLampsHavePoints(
+          Number(row.lampCount) || 0,
+          row.lampPoints,
+          row.materialPoints,
+        ),
       })
     }
 
