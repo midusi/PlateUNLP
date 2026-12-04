@@ -21,7 +21,7 @@ const formatNumber = new Intl.NumberFormat("en-US", {
 const getX = (p: { P: number; Å: number }) => p.P
 const getY = (p: { P: number; Å: number }) => p.Å
 
-const margin = { top: 8, right: 14, bottom: 28, left: 50 }
+const margin = { top: 8, right: 14, bottom: 40, left: 50 }
 
 interface InferenceBoxGraphProps {
   pixelToWavelengthFunction: CustomError | ((value: number) => number)
