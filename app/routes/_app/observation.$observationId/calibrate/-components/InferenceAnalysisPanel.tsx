@@ -156,8 +156,8 @@ export function InferenceAnalysisPanel({
                   size="icon"
                   className="size-6 sm:hidden"
                   onClick={() => setErrorGraphFirst((prev) => !prev)}
-                  aria-label={errorGraphFirst ? "Mover abajo" : "Mover arriba"}
-                  title={errorGraphFirst ? "Mover abajo" : "Mover arriba"}
+                  aria-label={errorGraphFirst ? "Move down" : "Move up"}
+                  title={errorGraphFirst ? "Move down" : "Move up"}
                 >
                   <span
                     className={cn(

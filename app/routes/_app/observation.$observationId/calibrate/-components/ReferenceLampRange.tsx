@@ -107,7 +107,7 @@ export function ReferenceLampRange({
         width={width}
         height={height}
         role="img"
-        aria-label="Visual selector of min and max Wavelenght"
+        aria-label="Visual selector of min and max wavelength"
       >
         <Group top={localMargin.top} left={localMargin.left}>
           <rect x={0} y={0} width={xMax} height={yMax} fill={backgroundColor} rx={1} />
