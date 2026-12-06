@@ -7,7 +7,9 @@ import { Group } from "@visx/group"
 import { scaleLinear } from "@visx/scale"
 import { AreaClosed, Bar, Line, LinePath } from "@visx/shape"
 import { defaultStyles, TooltipWithBounds } from "@visx/tooltip"
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
+import { Button } from "~/components/ui/button"
+import { useViewportGestures, useXViewport } from "~/hooks/use-x-viewport"
 import { cn } from "~/lib/utils"
 import { placeMarkLabels } from "../-utils/mark-labels"
 import { DELETE_CURSOR } from "../-utils/spectrum-marks"
@@ -18,6 +20,8 @@ const MARGIN = { top: 0, right: 24, bottom: 18, left: 16 }
 const PLOT_HEIGHT = HEIGHT - MARGIN.top - MARGIN.bottom
 const LABEL_HEIGHT = 15
 const LABEL_ROW_HEIGHT = 17
+/** El zoom vertical se guarda en milesimas del eje completo, asi no depende de la intensidad. */
+const Y_UNITS = 1000
 
 /** Colores de las marcas: oscuro donde la linea del espectro puede ser naranja o roja. */
 const MARK_TONES = {
@@ -27,6 +31,31 @@ const MARK_TONES = {
     text: "fill-orange-900",
   },
   dark: { line: "stroke-olive-900", box: "fill-white stroke-olive-400", text: "fill-olive-950" },
+}
+
+/** Zoom de un grafico, o de varios que comparten el eje X. */
+export function useSpectrumZoom(xLength: number) {
+  return { x: useXViewport(xLength), y: useXViewport(Y_UNITS) }
+}
+
+/** Vuelve a la vista completa. Siempre presente, para que nada se mueva al hacer zoom. */
+export function ZoomHomeButton({ zoom }: { zoom: ReturnType<typeof useSpectrumZoom> }) {
+  return (
+    <Button
+      variant="outline"
+      size="icon"
+      className="size-7"
+      disabled={!zoom.x.isZoomed && !zoom.y.isZoomed}
+      onClick={() => {
+        zoom.x.reset()
+        zoom.y.reset()
+      }}
+      aria-label="Reset zoom"
+      title="Reset zoom"
+    >
+      <span className="icon-[ph--house-bold] size-4" />
+    </Button>
+  )
 }
 
 const tooltipStyles = {
@@ -59,13 +88,20 @@ interface SpectrumPlotProps {
   unit: string
   xTickFormat?: (value: number) => string
   marks?: SpectrumMark[]
-  /** Click sobre el area de trazado. Sin esto el grafico es de solo lectura. */
-  onPick?: (x: number) => void
+  /**
+   * Click sobre el area de trazado. Sin esto el grafico es de solo lectura.
+   * `visibleFraction` es la parte del eje X que se esta viendo (1 sin zoom).
+   */
+  onPick?: (x: number, visibleFraction: number) => void
   onDeleteMark?: (index: number) => void
   /** Texto que acompaña al cursor; sin esto solo se dibuja la linea. */
   tooltipFormat?: (x: number) => string
   legend?: { label: string; color: string }[]
   markTone?: keyof typeof MARK_TONES
+  /** Al cambiar (o al cambiar `xDomain`) se vuelve a la vista completa. Solo con zoom propio. */
+  resetKey?: string
+  /** Zoom compartido con otros graficos; su largo en X tiene que ser el de `xDomain`. */
+  zoom?: ReturnType<typeof useSpectrumZoom>
 }
 
 /** Base comun de los graficos de espectro de la calibracion. */
@@ -82,6 +118,8 @@ export function SpectrumPlot({
   tooltipFormat,
   legend = [],
   markTone = "coral",
+  resetKey = "",
+  zoom,
 }: SpectrumPlotProps) {
   const [measureRef, measured] = useMeasure<HTMLDivElement>()
   const width = measured.width ?? 0
@@ -90,20 +128,49 @@ export function SpectrumPlot({
   const [cursor, setCursor] = useState<number | null>(null)
   const [xMin, xMax] = xDomain
 
+  const ownZoom = useSpectrumZoom(xMax - xMin)
+  const { x: xView, y: yView } = zoom ?? ownZoom
+  const isZoomed = xView.isZoomed || yView.isZoomed
+  const domainKey = `${xMin}|${xMax}|${resetKey}`
+  const [lastDomainKey, setLastDomainKey] = useState(domainKey)
+  if (lastDomainKey !== domainKey) {
+    setLastDomainKey(domainKey)
+    /** Solo el propio: no se puede cambiar el estado de otro componente al dibujar. */
+    ownZoom.x.reset()
+    ownZoom.y.reset()
+  }
+  /** Con marcas editables el doble click son dos puntos: se restablece desde el eje. */
+  const gestureRef = useViewportGestures<SVGGElement>(xView, {
+    y: yView,
+    resetOnDoubleClick: !onPick,
+  })
+  /** Sobre el eje no hay marcas que cargar: ahi el doble click siempre restablece. */
+  const axisRef = useViewportGestures<SVGGElement>(xView, { y: yView })
+  const clipId = useId()
+
+  const visibleMin = xMin + xView.viewport.start
+  const visibleMax = xMin + xView.viewport.end
   const xScale = useMemo(
-    () => scaleLinear({ range: [0, plotWidth], domain: [xMin, xMax] }),
-    [plotWidth, xMin, xMax],
+    () => scaleLinear({ range: [0, plotWidth], domain: [visibleMin, visibleMax] }),
+    [plotWidth, visibleMin, visibleMax],
   )
   /** Con marcas editables se deja aire arriba para que las etiquetas no tapen los picos. */
   const headroom = onPick ? 1.35 : 1.1
+  const yTop = scaleLinear({ domain: [0, (yMax || 1) * headroom], nice: true }).domain()[1]
+  const { start: yStart, end: yEnd } = yView.viewport
   const yScale = useMemo(
-    () => scaleLinear({ range: [PLOT_HEIGHT, 0], domain: [0, (yMax || 1) * headroom], nice: true }),
-    [yMax, headroom],
+    () =>
+      scaleLinear({
+        range: [PLOT_HEIGHT, 0],
+        domain: [(yStart / Y_UNITS) * yTop, (yEnd / Y_UNITS) * yTop],
+      }),
+    [yStart, yEnd, yTop],
   )
   const tone = MARK_TONES[markTone]
 
+  const visibleMarks = marks.filter((mark) => mark.x >= visibleMin && mark.x <= visibleMax)
   const labels = placeMarkLabels(
-    marks.map((mark) => ({ ...mark, x: xScale(mark.x) })),
+    visibleMarks.map((mark) => ({ ...mark, x: xScale(mark.x) })),
     plotWidth,
   )
 
@@ -114,185 +181,207 @@ export function SpectrumPlot({
 
   function handleClick(event: React.MouseEvent<SVGRectElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
-    onPick?.(xScale.invert(event.clientX - rect.left))
+    const visibleFraction = (xView.viewport.end - xView.viewport.start) / xView.length
+    onPick?.(xScale.invert(event.clientX - rect.left), visibleFraction)
   }
 
   return (
     <div ref={measureRef} className="relative">
       <svg width={width} height={HEIGHT} role="img" aria-label={ariaLabel}>
         <Group top={MARGIN.top} left={MARGIN.left}>
-          <rect
-            x={0}
-            y={0}
-            width={plotWidth}
-            height={PLOT_HEIGHT}
-            rx={6}
-            className="fill-olive-50 stroke-olive-200"
-          />
-          <GridColumns
-            scale={xScale}
-            width={plotWidth}
-            height={PLOT_HEIGHT}
-            className="[&_line]:stroke-olive-200"
-          />
-          <GridRows
-            scale={yScale}
-            width={plotWidth}
-            height={PLOT_HEIGHT}
-            className="[&_line]:stroke-olive-200"
-          />
-          {series.map((item) => (
-            <AreaClosed<{ x: number; y: number }>
-              key={`area-${item.key}`}
-              curve={curveLinear}
-              data={item.points}
-              x={(p) => xScale(p.x)}
-              y={(p) => yScale(p.y)}
-              yScale={yScale}
-              fill={item.color}
-              fillOpacity={0.12}
+          <clipPath id={clipId}>
+            <rect width={plotWidth} height={PLOT_HEIGHT} rx={6} />
+          </clipPath>
+          <g
+            ref={gestureRef}
+            className={cn("touch-pan-y select-none", isZoomed && !onPick && "cursor-grab")}
+          >
+            <rect
+              data-plot-area
+              x={0}
+              y={0}
+              width={plotWidth}
+              height={PLOT_HEIGHT}
+              rx={6}
+              className="fill-olive-50 stroke-olive-200"
             />
-          ))}
-          {series.map((item) => (
-            <LinePath<{ x: number; y: number }>
-              key={item.key}
-              curve={curveLinear}
-              data={item.points}
-              x={(p) => xScale(p.x)}
-              y={(p) => yScale(p.y)}
-              shapeRendering="geometricPrecision"
-              className="stroke-1"
-              stroke={item.color}
+            <GridColumns
+              scale={xScale}
+              width={plotWidth}
+              height={PLOT_HEIGHT}
+              className="[&_line]:stroke-olive-200"
             />
-          ))}
-          {/* Captura de eventos del mouse */}
-          <Bar
-            x={0}
-            y={0}
-            width={plotWidth}
-            height={PLOT_HEIGHT}
-            fill="transparent"
-            className={cn(onPick && "cursor-crosshair")}
-            onClick={onPick ? handleClick : undefined}
-            onTouchStart={handleMove}
-            onTouchMove={handleMove}
-            onMouseMove={handleMove}
-            onMouseLeave={() => setCursor(null)}
-          />
-          {/* Referencia visual de lo que se va a seleccionar */}
-          {cursor !== null && (
-            <Line
-              from={{ x: cursor, y: 0 }}
-              to={{ x: cursor, y: PLOT_HEIGHT }}
-              stroke="#3B82F6"
-              strokeWidth={2}
-              pointerEvents="none"
-              strokeDasharray="5,2"
+            <GridRows
+              scale={yScale}
+              width={plotWidth}
+              height={PLOT_HEIGHT}
+              className="[&_line]:stroke-olive-200"
             />
-          )}
-          {/* Marcas del usuario */}
-          {marks.map((mark) => {
-            const x = xScale(mark.x)
-            return (
-              <g key={`mark-${mark.index}`}>
-                <Line
-                  x1={x}
-                  y1={0}
-                  x2={x}
-                  y2={PLOT_HEIGHT}
-                  className={tone.line}
-                  strokeWidth={1.5}
-                  strokeDasharray="5,2"
+            <g clipPath={`url(#${clipId})`}>
+              {series.map((item) => (
+                <AreaClosed<{ x: number; y: number }>
+                  key={`area-${item.key}`}
+                  curve={curveLinear}
+                  data={item.points}
+                  x={(p) => xScale(p.x)}
+                  y={(p) => yScale(p.y)}
+                  yScale={yScale}
+                  fill={item.color}
+                  fillOpacity={0.12}
                 />
-                {onDeleteMark && (
-                  // biome-ignore lint/a11y/useSemanticElements: dentro de un svg no hay <button>
-                  <rect
-                    x={x - 3}
-                    y={0}
-                    width={6}
-                    height={PLOT_HEIGHT}
-                    fill="transparent"
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Delete point #${mark.index}`}
-                    style={{ cursor: DELETE_CURSOR }}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onDeleteMark(mark.index)
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") onDeleteMark(mark.index)
-                    }}
-                  >
-                    <title>{`Delete ${mark.label}`}</title>
-                  </rect>
-                )}
-              </g>
-            )
-          })}
-          {/* Etiquetas aparte: al apuntar una se atenuan las demas */}
-          <g className="group/labels">
-            {marks.map((mark, i) => (
-              <g
-                key={`label-${mark.index}`}
-                transform={`translate(${labels[i].x}, ${3 + labels[i].row * LABEL_ROW_HEIGHT})`}
-                className="select-text transition-opacity hover:opacity-100! group-hover/labels:opacity-30"
-              >
-                <rect
-                  x={-labels[i].width / 2}
-                  width={labels[i].width}
-                  height={LABEL_HEIGHT}
-                  rx={LABEL_HEIGHT / 2}
-                  className={tone.box}
+              ))}
+              {series.map((item) => (
+                <LinePath<{ x: number; y: number }>
+                  key={item.key}
+                  curve={curveLinear}
+                  data={item.points}
+                  x={(p) => xScale(p.x)}
+                  y={(p) => yScale(p.y)}
+                  shapeRendering="geometricPrecision"
+                  className="stroke-1"
+                  stroke={item.color}
                 />
-                <text
-                  y={11}
-                  textAnchor="middle"
-                  fontSize="11"
-                  fontFamily="Arial, sans-serif"
-                  className={tone.text}
+              ))}
+            </g>
+            {/* Captura de eventos del mouse */}
+            <Bar
+              x={0}
+              y={0}
+              width={plotWidth}
+              height={PLOT_HEIGHT}
+              fill="transparent"
+              className={cn(onPick && "cursor-crosshair")}
+              onClick={onPick ? handleClick : undefined}
+              onTouchStart={handleMove}
+              onTouchMove={handleMove}
+              onMouseMove={handleMove}
+              onMouseLeave={() => setCursor(null)}
+            />
+            {/* Referencia visual de lo que se va a seleccionar */}
+            {cursor !== null && (
+              <Line
+                from={{ x: cursor, y: 0 }}
+                to={{ x: cursor, y: PLOT_HEIGHT }}
+                stroke="#3B82F6"
+                strokeWidth={2}
+                pointerEvents="none"
+                strokeDasharray="5,2"
+              />
+            )}
+            {/* Marcas del usuario */}
+            {visibleMarks.map((mark) => {
+              const x = xScale(mark.x)
+              return (
+                <g key={`mark-${mark.index}`}>
+                  <Line
+                    x1={x}
+                    y1={0}
+                    x2={x}
+                    y2={PLOT_HEIGHT}
+                    className={tone.line}
+                    strokeWidth={1.5}
+                    strokeDasharray="5,2"
+                  />
+                  {onDeleteMark && (
+                    // biome-ignore lint/a11y/useSemanticElements: dentro de un svg no hay <button>
+                    <rect
+                      x={x - 3}
+                      y={0}
+                      width={6}
+                      height={PLOT_HEIGHT}
+                      fill="transparent"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Delete point #${mark.index}`}
+                      style={{ cursor: DELETE_CURSOR }}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onDeleteMark(mark.index)
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") onDeleteMark(mark.index)
+                      }}
+                    >
+                      <title>{`Delete ${mark.label}`}</title>
+                    </rect>
+                  )}
+                </g>
+              )
+            })}
+            {/* Etiquetas aparte: al apuntar una se atenuan las demas */}
+            <g className="group/labels" data-no-pan>
+              {visibleMarks.map((mark, i) => (
+                <g
+                  key={`label-${mark.index}`}
+                  transform={`translate(${labels[i].x}, ${3 + labels[i].row * LABEL_ROW_HEIGHT})`}
+                  className="select-text transition-opacity hover:opacity-100! group-hover/labels:opacity-30"
                 >
-                  {labels[i].text}
-                </text>
-              </g>
-            ))}
+                  <rect
+                    x={-labels[i].width / 2}
+                    width={labels[i].width}
+                    height={LABEL_HEIGHT}
+                    rx={LABEL_HEIGHT / 2}
+                    className={tone.box}
+                  />
+                  <text
+                    y={11}
+                    textAnchor="middle"
+                    fontSize="11"
+                    fontFamily="Arial, sans-serif"
+                    className={tone.text}
+                  >
+                    {labels[i].text}
+                  </text>
+                </g>
+              ))}
+            </g>
           </g>
 
-          <AxisBottom
-            scale={xScale}
-            top={PLOT_HEIGHT}
-            hideAxisLine
-            hideTicks
-            tickLength={3}
-            numTicks={Math.floor(plotWidth / 80)}
-            tickFormat={xTickFormat && ((value) => xTickFormat(Number(value)))}
-            tickLabelProps={() => ({
-              className: "fill-olive-500",
-              fontSize: 10,
-              textAnchor: "middle",
-            })}
-          />
-          <text
-            x={plotWidth + MARGIN.right}
-            y={PLOT_HEIGHT + 13}
-            textAnchor="end"
-            fontSize="10"
-            className="fill-olive-500 font-semibold"
-          >
-            {unit}
-          </text>
+          {/* El doble click sobre el eje vuelve a la vista completa */}
+          <g ref={axisRef} className="select-none">
+            <rect y={PLOT_HEIGHT} width={plotWidth} height={MARGIN.bottom} fill="transparent" />
+            <AxisBottom
+              scale={xScale}
+              top={PLOT_HEIGHT}
+              hideAxisLine
+              hideTicks
+              tickLength={3}
+              numTicks={Math.floor(plotWidth / 80)}
+              tickFormat={xTickFormat && ((value) => xTickFormat(Number(value)))}
+              tickLabelProps={() => ({
+                className: "fill-olive-500",
+                fontSize: 10,
+                textAnchor: "middle",
+              })}
+            />
+            <text
+              x={plotWidth + MARGIN.right}
+              y={PLOT_HEIGHT + 13}
+              textAnchor="end"
+              fontSize="10"
+              className="fill-olive-500 font-semibold"
+            >
+              {unit}
+            </text>
+          </g>
         </Group>
       </svg>
       {/* Fuera del svg: con muchos elementos tapaba el espectro y el eje */}
-      {legend.length > 0 && (
-        <ul className="flex flex-wrap justify-end gap-x-3 gap-y-1 px-3 text-xs">
-          {legend.map((item) => (
-            <li key={item.label} className="flex items-center gap-1">
-              <span className="size-3 rounded-xs" style={{ backgroundColor: item.color }} />
-              {item.label}
-            </li>
-          ))}
-        </ul>
+      {(!zoom || legend.length > 0) && (
+        <div className="flex items-center justify-end gap-3 px-3">
+          {legend.length > 0 && (
+            <ul className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs">
+              {legend.map((item) => (
+                <li key={item.label} className="flex items-center gap-1">
+                  <span className="size-3 rounded-xs" style={{ backgroundColor: item.color }} />
+                  {item.label}
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* Con zoom compartido el boton lo pone quien lo comparte */}
+          {!zoom && <ZoomHomeButton zoom={ownZoom} />}
+        </div>
       )}
       {tooltipFormat && cursor !== null && (
         <TooltipWithBounds

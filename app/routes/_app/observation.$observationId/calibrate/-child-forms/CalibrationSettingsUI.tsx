@@ -115,7 +115,11 @@ export const CalibrationSettingsUI = withForm({
 
         <hr className="my-6" />
 
-        <CardTitle className="mb-3">Theoretical Comparison Lamp</CardTitle>
+        <CardTitle className="mb-1">Theoretical Comparison Lamp</CardTitle>
+        <p className="mb-3 text-muted-foreground text-xs">
+          Zoom on any spectrum: Ctrl + wheel (X), Ctrl + Shift + wheel (Y), drag to pan,
+          double-click the axis to reset.
+        </p>
         <div className="flex flex-wrap items-end justify-between gap-2">
           <form.AppField name="minWavelength">
             {(field) => (
