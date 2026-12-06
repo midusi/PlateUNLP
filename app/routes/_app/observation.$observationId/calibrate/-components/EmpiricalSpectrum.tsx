@@ -2,7 +2,7 @@ import { useMemo } from "react"
 import { maxBy } from "~/lib/array-stats"
 import { CustomError } from "~/lib/utils"
 import { peakFinder } from "../../-utils/peak-finder"
-import { SpectrumPlot } from "./SpectrumPlot"
+import { SpectrumPlot, type useSpectrumZoom } from "./SpectrumPlot"
 
 interface EmpiricalSpectrumProps {
   data: {
@@ -10,6 +10,9 @@ interface EmpiricalSpectrumProps {
     intensity: number
   }[]
   pixelToWavelengthFunction: CustomError | ((value: number) => number)
+  /** Ultimo pixel del eje X, el mismo en todos los graficos que comparten zoom. */
+  lastPixel: number
+  zoom: ReturnType<typeof useSpectrumZoom>
   /** Marcas editables. Sin esto el grafico es de solo lectura (espectro de ciencia). */
   marks?: {
     points: { x: number; y: number }[]
@@ -21,6 +24,8 @@ interface EmpiricalSpectrumProps {
 export function EmpiricalSpectrum({
   data,
   pixelToWavelengthFunction,
+  lastPixel,
+  zoom,
   marks,
 }: EmpiricalSpectrumProps) {
   const toWavelength =
@@ -38,12 +43,13 @@ export function EmpiricalSpectrum({
   )
   const yMax = useMemo(() => maxBy(data, (p) => p.intensity) ?? 0, [data])
 
-  function handlePick(x: number) {
+  function handlePick(x: number, visibleFraction: number) {
     if (!marks || data.length === 0) return
     const peak = peakFinder(
       data.map((d) => ({ wavelength: d.pixel, intensity: d.intensity })),
       x,
-      0.002,
+      /** Se achica con el zoom, pero sin dejar de alcanzar las columnas vecinas. */
+      Math.max(0.002 * visibleFraction, Math.min(0.002, 1.5 / data.length)),
     )
     marks.onChange([...marks.points, { x: peak.wavelength, y: 0 }])
   }
@@ -53,7 +59,8 @@ export function EmpiricalSpectrum({
       <SpectrumPlot
         ariaLabel="Empirical Spectrum"
         series={series}
-        xDomain={[0, data.length - 1]}
+        xDomain={[0, lastPixel]}
+        zoom={zoom}
         yMax={yMax}
         unit={toWavelength ? "Å" : "px"}
         xTickFormat={(pixel) => (toWavelength ? toWavelength(pixel) : pixel).toFixed(0)}
