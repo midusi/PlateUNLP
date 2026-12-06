@@ -75,7 +75,6 @@ server model, update `Dockerfile` too.
 - **better-auth** (email+password, `username` and `admin` plugins) — no public sign-up
 - **TanStack Query** for client caching, **TanStack Form** for every form
 - **Tailwind 4** + shadcn-style components on **Base UI** (`@base-ui/react`), Iconify icons
-- **Zustand** for the calibration-page global store only
 - **fumadocs** for `/docs` (MDX in `docs/`, KaTeX enabled)
 - **Zod v4** for all validation, **neverthrow** `Result` for fallible non-throwing helpers
 - **evlog** for structured request logging
