@@ -59,9 +59,10 @@ export function ReferenceLampSpectrum({
     }))
     .filter((mark) => mark.x >= minWavelength && mark.x <= maxWavelength)
 
-  function handlePick(x: number) {
+  function handlePick(x: number, visibleFraction: number) {
     if (inRange.length === 0) return
-    const peak = peakFinder(inRange, x, 0.01)
+    /** El radio de ajuste al pico se achica con el zoom, para separar lineas juntas. */
+    const peak = peakFinder(inRange, x, 0.01 * visibleFraction)
     setMaterialPoints([...materialPoints, { x: peak.wavelength, y: 0 }])
   }
 
@@ -82,6 +83,7 @@ export function ReferenceLampSpectrum({
       }
       legend={lines}
       markTone="dark"
+      resetKey={material}
     />
   )
 }

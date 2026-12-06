@@ -2,6 +2,7 @@ import { CardTitle } from "~/components/ui/card"
 import type { PixelToWavelength } from "~/lib/calibrate-by-lamps"
 import type { CustomError } from "~/lib/utils"
 import { EmpiricalSpectrum } from "./EmpiricalSpectrum"
+import { useSpectrumZoom, ZoomHomeButton } from "./SpectrumPlot"
 
 type Point = { x: number; y: number }
 type Signal = { pixel: number; intensity: number }[]
@@ -29,6 +30,11 @@ export function EmpiricalSpectra({
   scienceFunction,
   action,
 }: EmpiricalSpectraProps) {
+  /** Los tres tipos de pista comparten el eje en pixeles, y por eso tambien el zoom */
+  const lastPixel = Math.max(science.length, ...lamps.map((lamp) => lamp.data.length), 1) - 1
+  const zoom = useSpectrumZoom(lastPixel)
+  const homeButton = <ZoomHomeButton zoom={zoom} />
+
   /** Sin huecos: marcar primero la lampara 2 dejaba un elemento indefinido y no se guardaba */
   function setPointsOfLamp(index: number, points: Point[]) {
     const next = Array.from(
@@ -49,7 +55,14 @@ export function EmpiricalSpectra({
             <TrackHeader
               title={`Empirical Comparison Lamp ${index + 1}`}
               detail={`${points.length} ${points.length === 1 ? "point" : "points"}`}
-              action={index === 0 && action}
+              action={
+                index === 0 && (
+                  <>
+                    {homeButton}
+                    {action}
+                  </>
+                )
+              }
             />
             <EmpiricalSpectrum
               data={lamp.data.map((point) => ({
@@ -57,6 +70,8 @@ export function EmpiricalSpectra({
                 intensity: point.intensity,
               }))}
               pixelToWavelengthFunction={functionForLamp(index)}
+              lastPixel={lastPixel}
+              zoom={zoom}
               marks={{
                 points,
                 onChange: (next) => setPointsOfLamp(index, next),
@@ -68,9 +83,18 @@ export function EmpiricalSpectra({
       })}
 
       <section className="border-olive-200 border-t pt-2">
-        <TrackHeader title="Empirical Science Spectrum" detail="read-only" />
+        <TrackHeader
+          title="Empirical Science Spectrum"
+          detail="read-only"
+          action={lamps.length === 0 && homeButton}
+        />
         {science.length > 0 ? (
-          <EmpiricalSpectrum data={science} pixelToWavelengthFunction={scienceFunction} />
+          <EmpiricalSpectrum
+            data={science}
+            pixelToWavelengthFunction={scienceFunction}
+            lastPixel={lastPixel}
+            zoom={zoom}
+          />
         ) : (
           <p className="text-muted-foreground text-sm italic">
             This observation has no extracted science spectrum.
