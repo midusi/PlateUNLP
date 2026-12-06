@@ -11,6 +11,7 @@ import type { NumberValue, ScaleLinear } from "@visx/vendor/d3-scale"
 import { useMemo } from "react"
 import { maxBy, minBy } from "~/lib/array-stats"
 import { CustomError, generateRange } from "~/lib/utils"
+import { pairMatches } from "../-utils/spectrum-marks"
 import { GraphInErrorCase } from "./GraphInErrorCase"
 
 const formatNumber = new Intl.NumberFormat("en-US", {
@@ -86,12 +87,11 @@ export function InferenceBoxGraph({
         mY: 0,
       }
 
-    /** Parejas {x:pixel, y:Åindicado} */
-    const matches: { idxMatch: number; P: number; Å: number }[] = []
-    const smallArr = lampPoints.length >= materialPoints.length ? materialPoints : lampPoints
-    for (let i = 0; i < smallArr.length; i++) {
-      matches.push({ idxMatch: i, P: lampPoints[i].x, Å: materialPoints[i].x })
-    }
+    const matches = pairMatches(lampPoints, materialPoints).map((match) => ({
+      idxMatch: match.index,
+      P: match.pixel,
+      Å: match.wavelength,
+    }))
 
     /** Valores minimo y maximo en el eje X (pixeles del espextro extraido) */
     const xMin = minBy(matches, getX) ?? 0

@@ -1,14 +1,13 @@
+import { useStore } from "@tanstack/react-form"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
-import { useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { z } from "zod"
-import { FITSExportButton } from "~/components/FITSExportButton"
 import { TextAreaFieldWithKnown } from "~/components/forms/textarea-field-with-known"
 import { Button } from "~/components/ui/button"
-import { Card, CardContent, CardFooter, CardTitle } from "~/components/ui/card"
+import { Card, CardContent, CardFooter } from "~/components/ui/card"
 import { useAppForm } from "~/hooks/use-app-form"
-import { useGlobalStore } from "~/hooks/use-global-store"
 import { breadcrumb } from "~/lib/breadcrumbs"
-import type { PixelToWavelength } from "~/lib/calibrate-by-lamps"
 import {
   calibrationMetadataFields,
   observationMetadataFields,
@@ -23,16 +22,18 @@ import { getPlateName } from "~/routes/_app/plate.$plateId/-actions/get-plate-na
 import { getProjectName } from "~/routes/_app/project.$projectId/-actions/get-project-name"
 import { TeoricalSpectrumConfigSchema } from "~/types/calibrate"
 import { getObservationMetadata } from "../-actions/get-observation-metadata"
-import { getMaterialData } from "./-actions/get-material-data"
+import { getMaterialData, getMaterialDataQueryOptions } from "./-actions/get-material-data"
 import { getMaterialsNames } from "./-actions/get-materials-names"
 import { getOrAddCalibration } from "./-actions/get-or-add-calibration"
 import { getSpectrums } from "./-actions/get-spectrums"
 import { toggleObservationMirrored } from "./-actions/toggle-observation-mirrored"
 import { updateCalibration } from "./-actions/update-calibration"
-import { CalibrationSettingsUI, inferenceOptions } from "./-child-forms/CalibrationSettingsUI"
-import { EmpiricalSpectrum } from "./-components/EmpiricalSpectrum"
+import { CalibrationSettingsUI } from "./-child-forms/CalibrationSettingsUI"
+import { CalibrationDownloads } from "./-components/CalibrationDownloads"
+import { CalibrationSaveStatus, type SaveStatus } from "./-components/CalibrationSaveStatus"
+import { EmpiricalSpectra } from "./-components/EmpiricalSpectra"
 import { InferenceAnalysisPanel } from "./-components/InferenceAnalysisPanel"
-import { updateInferenceFuntionInStore } from "./-utils/updateInferenceFunctionInStore"
+import { fitCalibration } from "./-utils/inference"
 
 export const Route = createFileRoute("/_app/observation/$observationId/calibrate/")({
   component: RouteComponent,
@@ -76,7 +77,7 @@ export const Route = createFileRoute("/_app/observation/$observationId/calibrate
           params: { observationId: params.observationId },
         }),
         breadcrumb({
-          title: `Calibrate`,
+          title: "Calibrate",
           to: "/observation/$observationId/calibrate",
           params: { observationId: params.observationId },
         }),
@@ -96,59 +97,25 @@ function RouteComponent() {
   const { spectrums, calibration, materialData, listOfMaterials, plateMetadata, initialMetadata } =
     Route.useLoaderData()
 
-  const plateFields = plateMetadataFields(plateMetadata)
-  const observationFields = observationMetadataFields(initialMetadata)
-
-  const lastMaterial = useRef<string>(calibration.material)
-  const [materialArr, setMaterialArr] = useState<
-    { wavelength: number; material: string; intensity: number }[]
-  >(materialData?.arr ?? [])
   const [isMirroringX, setIsMirroringX] = useState(false)
 
-  const [pixelToWavelengthFunction, setPixelToWavelengthFunction] = useGlobalStore((s) => [
-    s.pixelToWavelengthFunction,
-    s.setPixelToWavelengthFunction,
-  ])
-
-  /** Funcion propia de cada lampara; la del store es la de la ciencia (promedio de todas) */
-  const [lampFunctions, setLampFunctions] = useState<(PixelToWavelength | CustomError)[]>([])
-  function functionForLamp(idx: number) {
-    const own = lampFunctions[idx]
-    return typeof own === "function" ? own : pixelToWavelengthFunction
-  }
-
-  const scienceSpectrum =
-    orientedIntensity(
-      spectrums.find((s) => s.type === "science")?.intensityArr ?? [],
-      initialMetadata.mirrored,
-    ).map((n, idx) => ({
-        pixel: idx,
-        intensity: n,
-      }))
   const scienceSpectrumId = spectrums.find((s) => s.type === "science")?.id
   const lampSpectrumIds = spectrums.filter((s) => s.type === "lamp").map((s) => s.id)
 
-  const normalizedLampOffsets = lampSpectrumIds.map((lampSpectrumId) => {
-    const persistedOffset = calibration.lampOffsets.find((o) => o.lampSpectrumId === lampSpectrumId)
-    return persistedOffset ?? { lampSpectrumId, offset: 0 }
-  })
-
-  const lamps = spectrums
-    .filter((s) => s.type !== "science")
-    .map((s, idx) => ({
-      spectrumId: s.id,
-      id: idx,
-      data: orientedIntensity(s.intensityArr, initialMetadata.mirrored).map((n, idx) => ({
-        pixel: idx,
-        intensity: n,
-      })),
-    }))
-
-  const mirrorAxisLength = lamps[0]?.data.length || scienceSpectrum.length || 0
-  const hasNegativeWavelengthDirection =
-    !(pixelToWavelengthFunction instanceof CustomError) &&
-    mirrorAxisLength > 1 &&
-    pixelToWavelengthFunction(mirrorAxisLength - 1) - pixelToWavelengthFunction(0) < 0
+  /** Señales ya orientadas segun el espejado de la observacion */
+  const { science, lampSignals } = useMemo(() => {
+    const toSignal = (intensityArr: number[]) =>
+      orientedIntensity(intensityArr, initialMetadata.mirrored).map((intensity, pixel) => ({
+        pixel,
+        intensity,
+      }))
+    return {
+      science: toSignal(spectrums.find((s) => s.type === "science")?.intensityArr ?? []),
+      lampSignals: spectrums
+        .filter((s) => s.type !== "science")
+        .map((s) => ({ spectrumId: s.id, data: toSignal(s.intensityArr) })),
+    }
+  }, [spectrums, initialMetadata.mirrored])
 
   const defaultValues: z.output<typeof TeoricalSpectrumConfigSchema> = {
     minWavelength: calibration.minWavelength,
@@ -159,97 +126,102 @@ function RouteComponent() {
     deegre: calibration.deegre,
     materialPoints: calibration.materialPoints,
     lampPoints: calibration.lampPoints,
-    lampOffsets: normalizedLampOffsets,
+    lampOffsets: lampSpectrumIds.map(
+      (lampSpectrumId) =>
+        calibration.lampOffsets.find((o) => o.lampSpectrumId === lampSpectrumId) ?? {
+          lampSpectrumId,
+          offset: 0,
+        },
+    ),
     CALNOTES: { value: calibration.CALNOTES, isKnown: calibration["CALNOTES?"] },
   }
+
+  /** Ultimos valores que llegaron a la base, para informar el estado del autoguardado */
+  const [savedValues, setSavedValues] = useState(() => JSON.stringify(defaultValues))
+  const [saveFailed, setSaveFailed] = useState(false)
 
   const form = useAppForm({
     defaultValues,
     validators: { onChange: TeoricalSpectrumConfigSchema, onMount: TeoricalSpectrumConfigSchema },
-    onSubmit: async ({ value, formApi }) => {
+    onSubmit: async ({ value }) => {
       try {
-        if (formApi.state.isValid) {
-          await updateCalibration({
-            data: {
-              id: calibration.id,
-              minWavelength: value.minWavelength,
-              maxWavelength: value.maxWavelength,
-              material: value.material,
-              inferenceFunction: value.inferenceFunction as
-                | "Linear regresion"
-                | "Piece wise linear regression"
-                | "Legendre",
-              onlyOneLine: value.onlyOneLine,
-              deegre: value.deegre,
-              materialPoints: value.materialPoints,
-              lampPoints: value.lampPoints,
-              lampOffsets: value.lampOffsets,
-              CALNOTES: value.CALNOTES,
-            },
-          })
-
-          /** Si el material cambio entonces hay que pedir los datos del nuevo material */
-          if (lastMaterial.current !== value.material) {
-            const materialData = await getMaterialData({
-              data: { materialName: value.material },
-            })
-            setMaterialArr(materialData?.arr ?? [])
-            lastMaterial.current = value.material
-          }
-
-          const selectedFuntionOption = inferenceOptions.find(
-            (f) => f.name === value.inferenceFunction,
-          )!
-          setLampFunctions(
-            updateInferenceFuntionInStore(
-              selectedFuntionOption,
-              value.deegre,
-              value.lampPoints.slice(0, lampSpectrumIds.length),
-              value.materialPoints,
-              setPixelToWavelengthFunction,
-            ),
-          )
-        }
-
-        /**
-         * Activar esto proboca que los formularios se reseteen continuamient
-         * con valores incorrectos por mas de que la db este ok
-         */
-        //formApi.reset(value)
+        setSaveFailed(false)
+        await updateCalibration({
+          data: {
+            ...value,
+            id: calibration.id,
+            inferenceFunction: value.inferenceFunction as typeof calibration.inferenceFunction,
+          },
+        })
+        setSavedValues(JSON.stringify(value))
       } catch (error) {
+        setSaveFailed(true)
         notifyError("Failed to update calibration settings", error)
       }
     },
-    listeners: {
-      onChange: async ({ formApi }) => {
-        // autosave logic
-        if (formApi.state.isValid) {
-          formApi.handleSubmit()
-        }
-      },
-      onMount: async ({ formApi }) => {
-        // autosave logic
-        if (formApi.state.isValid) {
-          formApi.handleSubmit()
-        }
-      },
-      onChangeDebounceMs: 500,
-    },
   })
 
+  /**
+   * Autoguardado a partir de los valores y no de los `listeners` del formulario: estos solo se
+   * disparan desde un campo, y las marcas se editan con `form.setFieldValue`. El temporizador no
+   * se cancela al desmontar, para no perder el ultimo cambio si se navega enseguida.
+   */
+  const values = useStore(form.store, (s) => s.values)
+  const autosave = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => {
+    clearTimeout(autosave.current)
+    if (JSON.stringify(values) === savedValues) return
+    autosave.current = setTimeout(() => {
+      if (form.state.isValid) form.handleSubmit()
+    }, 500)
+  }, [values, savedValues, form])
+
+  const lampPoints = useStore(form.store, (s) => s.values.lampPoints)
+  const materialPoints = useStore(form.store, (s) => s.values.materialPoints)
+  const inferenceFunction = useStore(form.store, (s) => s.values.inferenceFunction)
+  const deegre = useStore(form.store, (s) => s.values.deegre)
+  const material = useStore(form.store, (s) => s.values.material)
+  const lampOffsets = useStore(form.store, (s) => s.values.lampOffsets)
+
+  const { data: currentMaterial } = useQuery({
+    ...getMaterialDataQueryOptions(material),
+    initialData: material === calibration.material ? materialData : undefined,
+    placeholderData: keepPreviousData,
+  })
+
+  /** Funcion de cada lampara, y la de la ciencia (`combined`, el promedio de todas) */
+  const lampCount = lampSpectrumIds.length
+  const fit = useMemo(
+    () =>
+      fitCalibration({
+        inferenceFunction,
+        deegre,
+        lampPoints: lampPoints.slice(0, lampCount),
+        materialPoints,
+      }),
+    [inferenceFunction, deegre, lampPoints, materialPoints, lampCount],
+  )
+  function functionForLamp(index: number) {
+    const own = fit.lamps[index]
+    return typeof own === "function" ? own : fit.combined
+  }
+
+  const mirrorAxisLength = lampSignals[0]?.data.length || science.length
+  const hasNegativeWavelengthDirection =
+    !(fit.combined instanceof CustomError) &&
+    mirrorAxisLength > 1 &&
+    fit.combined(mirrorAxisLength - 1) - fit.combined(0) < 0
+
+  /** Borra el par completo: la marca de cada lampara y la del material */
   function handleDeletePointAtIndex(index: number) {
-    const lampPoints =
-      (form.getFieldValue("lampPoints") as { x: number; y: number }[][]) || []
-    const materialPoints =
-      (form.getFieldValue("materialPoints") as { x: number; y: number }[]) || []
-
-    const newLampPoints = lampPoints.map((lampPointsBySpectrum) =>
-      lampPointsBySpectrum.filter((_, i) => i !== index),
+    form.setFieldValue(
+      "lampPoints",
+      form.getFieldValue("lampPoints").map((points) => points.filter((_, i) => i !== index)),
     )
-    const newMaterialPoints = materialPoints.filter((_, i) => i !== index)
-
-    form.setFieldValue("lampPoints", newLampPoints)
-    form.setFieldValue("materialPoints", newMaterialPoints)
+    form.setFieldValue(
+      "materialPoints",
+      form.getFieldValue("materialPoints").filter((_, i) => i !== index),
+    )
   }
 
   async function handleMirrorEmpiricalX() {
@@ -260,30 +232,11 @@ function RouteComponent() {
 
     setIsMirroringX(true)
     try {
-      const { mirrored, lampPoints, lampOffsets } = await toggleObservationMirrored({
+      const { lampPoints, lampOffsets } = await toggleObservationMirrored({
         data: { observationId: calibration.observationId },
       })
-
-      const currentMaterialPoints =
-        (form.getFieldValue("materialPoints") as { x: number; y: number }[]) ?? []
-
       form.setFieldValue("lampPoints", lampPoints)
       form.setFieldValue("lampOffsets", lampOffsets)
-
-      const selectedFuntionOption = inferenceOptions.find(
-        (f) => f.name === form.getFieldValue("inferenceFunction"),
-      )
-      if (selectedFuntionOption) {
-        setLampFunctions(
-          updateInferenceFuntionInStore(
-            selectedFuntionOption,
-            form.getFieldValue("deegre"),
-            lampPoints.slice(0, lampSpectrumIds.length),
-            currentMaterialPoints,
-            setPixelToWavelengthFunction,
-          ),
-        )
-      }
       await router.invalidate()
     } catch (error) {
       notifyError("Failed to mirror empirical spectra", error)
@@ -292,111 +245,61 @@ function RouteComponent() {
     }
   }
 
+  const exportMetadata = [
+    ...plateMetadataFields(plateMetadata),
+    ...observationMetadataFields(initialMetadata),
+  ]
+
+  const mirrorLabel = hasNegativeWavelengthDirection
+    ? "Mirror lamp: inverted dispersion detected (wavelength decreases to the right)"
+    : "Mirror lamp"
+  const mirrorButton = (
+    <Button
+      variant="outline"
+      size="icon"
+      className={cn("size-7", initialMetadata.mirrored && "bg-accent! text-primary!")}
+      onClick={handleMirrorEmpiricalX}
+      disabled={isMirroringX || spectrums.length === 0}
+      aria-label="Mirror lamp"
+      aria-pressed={initialMetadata.mirrored}
+      title={mirrorLabel}
+    >
+      <span
+        className={cn(
+          "size-4",
+          isMirroringX ? "icon-[ph--spinner-bold] animate-spin" : "icon-[ph--flip-horizontal-bold]",
+          hasNegativeWavelengthDirection && "text-amber-600",
+        )}
+      />
+    </Button>
+  )
+
   return (
     <>
       <div className="flex flex-col gap-4 lg:flex-row">
-        <Card className="w-full px-8 lg:min-w-0 lg:flex-1">
+        <Card className="w-full sm:px-4 lg:min-w-0 lg:flex-1">
           <CardContent>
-            
             <CalibrationSettingsUI
               form={form}
-              materialArr={materialArr}
+              materialArr={currentMaterial?.arr ?? []}
               materialsNamesList={listOfMaterials}
               onDeleteIndex={handleDeletePointAtIndex}
             />
           </CardContent>
           <CardContent>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="mb-0">Teorical Comparison Lamp</CardTitle>
-              <div className="flex items-center rounded-md border bg-background p-1 shadow-xs">
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className={cn("size-8", initialMetadata.mirrored && "bg-accent! text-primary!")}
-                  onClick={handleMirrorEmpiricalX}
-                  disabled={isMirroringX || spectrums.length === 0}
-                  aria-label="Mirror lamp"
-                  aria-pressed={initialMetadata.mirrored}
-                  title={
-                    hasNegativeWavelengthDirection
-                      ? "Mirror lamp: inverted dispersion detected (wavelength decreases to the right)"
-                      : "Mirror lamp"
-                  }
-                >
-                  <span
-                    className={cn(
-                      "size-4",
-                      isMirroringX
-                        ? "icon-[ph--spinner-bold] animate-spin"
-                        : "icon-[ph--flip-horizontal-bold]",
-                      hasNegativeWavelengthDirection && "text-amber-600",
-                    )}
-                  />
-                </Button>
-              </div>
-            </div>
-            {/* Grafico de interacción para calibrar respecto a lampara teorica */}
-            <form.Field name="lampPoints">
-              {(fieldLP) => (
-                <div className="flex flex-col gap-0">
-                  {/* Grafico espectro calibrado para cada lampara */}
-                  {lamps.map((lamp, idx) => (
-                    <form.AppField
-                      key={`TeoricalSpectrumLamp-${lamp.id}`}
-                      name={`lampOffsets[${idx}].offset`}
-                    >
-                      {(fieldOffset) => (
-                        <div>
-                          <CardTitle className="mb-1">
-                            Empirical Comparison Lamp {idx}
-                          </CardTitle>
-                          <EmpiricalSpectrum
-                            data={lamp.data.map((point) => ({
-                              pixel: point.pixel + (fieldOffset.state.value ?? 0),
-                              intensity: point.intensity,
-                            }))}
-                            lampPoints={fieldLP.state.value[idx] ?? []}
-                            setLampPoints={(arr: { x: number; y: number }[]) => {
-                              // Sin huecos: marcar primero la lampara 2 dejaba un elemento
-                              // indefinido y el formulario no se guardaba
-                              const current = fieldLP.state.value ?? []
-                              const newLampPoints = Array.from(
-                                { length: Math.max(current.length, idx + 1) },
-                                (_, i) => current[i] ?? [],
-                              )
-                              newLampPoints[idx] = arr
-                              fieldLP.handleChange(newLampPoints)
-                            }}
-                            onDeleteIndex={handleDeletePointAtIndex}
-                            pixelToWavelengthFunction={functionForLamp(idx)}
-                          />
-                        </div>
-                      )}
-                    </form.AppField>
-                  ))}
-
-                  <hr className="my-8" />
-
-                  {/* Grafico espectro calibrado ciencia */}
-                  <div>
-                    <CardTitle className="mb-1">Empirical Science Spectrum</CardTitle>
-                    <EmpiricalSpectrum
-                      data={scienceSpectrum}
-                      lampPoints={fieldLP.state.value[0] ?? []}
-                      setLampPoints={(arr: { x: number; y: number }[]) => {
-                        const newLampPoints = [...(fieldLP.state.value ?? [])]
-                        newLampPoints[0] = arr
-                        fieldLP.handleChange(newLampPoints)
-                      }}
-                      onDeleteIndex={handleDeletePointAtIndex}
-                      pixelToWavelengthFunction={pixelToWavelengthFunction}
-                      showLines={false}
-                    />
-                  </div>
-                </div>
-              )}
-            </form.Field>
+            <EmpiricalSpectra
+              lamps={lampSignals.map((lamp, index) => ({
+                ...lamp,
+                offset: lampOffsets[index]?.offset ?? 0,
+              }))}
+              science={science}
+              lampPoints={lampPoints}
+              setLampPoints={(points) => form.setFieldValue("lampPoints", points)}
+              onDeleteIndex={handleDeletePointAtIndex}
+              functionForLamp={functionForLamp}
+              scienceFunction={fit.combined}
+              action={mirrorButton}
+            />
           </CardContent>
           <CardContent>
             <TextAreaFieldWithKnown
@@ -410,101 +313,49 @@ function RouteComponent() {
           </CardContent>
           <CardFooter className="flex justify-end">
             <form.Subscribe
-              selector={(formState) => [
-                formState.isValid,
-                formState.isSubmitting,
-                formState.isDirty,
-              ]}
+              selector={(state): SaveStatus => {
+                if (!state.isValid) return "invalid"
+                if (!state.isSubmitting && JSON.stringify(state.values) === savedValues)
+                  return "saved"
+                return saveFailed && !state.isSubmitting ? "failed" : "saving"
+              }}
             >
-              {([isValid, isSubmitting, isDirty]) => (
-                <p className="flex items-center text-muted-foreground text-xs italic">
-                  {!isValid ? (
-                    <>
-                      <span>Changes aren't beign saved! Please fix the errors above</span>
-                      <span className="icon-[ph--warning-circle-bold] ml-1 size-3" />
-                    </>
-                  ) : isSubmitting || isDirty ? (
-                    <>
-                      <span>Saving changes...</span>
-                      <span className="icon-[ph--spinner-bold] ml-1 size-3 animate-spin" />
-                    </>
-                  ) : (
-                    <>
-                      <span>Settings saved on database</span>
-                      <span className="icon-[ph--cloud-arrow-up-bold] ml-1 size-3" />
-                    </>
-                  )}
-                </p>
-              )}
+              {(status) => <CalibrationSaveStatus status={status} />}
             </form.Subscribe>
           </CardFooter>
         </Card>
 
-        <form.Field name="lampPoints">
-          {(fieldLP) => (
-            <form.Field name="materialPoints">
-              {(fieldMP) => (
-                <InferenceAnalysisPanel
-                  pixelToWavelengthFunction={functionForLamp(0)}
-                  lampPoints={fieldLP.state.value[0] ?? []}
-                  materialPoints={fieldMP.state.value}
-                  onDeleteIndex={handleDeletePointAtIndex}
-                />
-              )}
-            </form.Field>
-          )}
-        </form.Field>
+        <InferenceAnalysisPanel
+          pixelToWavelengthFunction={functionForLamp(0)}
+          lampPoints={lampPoints[0] ?? []}
+          materialPoints={materialPoints}
+          onDeleteIndex={handleDeletePointAtIndex}
+        />
       </div>
 
       <form.Subscribe
-        selector={(formState) => ({
-          isValid: formState.isValid,
-          isSubmitting: formState.isSubmitting,
-          values: formState.values,
+        selector={(state) => ({
+          isValid: state.isValid,
+          isSubmitting: state.isSubmitting,
+          values: state.values,
         })}
       >
-        {({ isValid, isSubmitting, values }) => {
-          const exportFields = [
-            ...plateFields,
-            ...observationFields,
-            ...calibrationMetadataFields({
-              material: values.material,
-              inferenceFunction: values.inferenceFunction,
-              CALNOTES: values.CALNOTES.value,
-              "CALNOTES?": values.CALNOTES.isKnown,
-            }),
-          ]
-          return (
-            <div className="my-4 flex w-full flex-wrap justify-center gap-4">
-              {lampSpectrumIds.map((lampId, idx) => (
-                <FITSExportButton
-                  key={lampId}
-                  href={`/spectrum/${lampId}/calibrated-fits`}
-                  disabled={
-                    !isValid || isSubmitting || pixelToWavelengthFunction instanceof CustomError
-                  }
-                  variant="outline"
-                  fields={exportFields}
-                >
-                  <span className="icon-[ph--lightbulb]" />
-                  {`Download lamp (${idx + 1})`}
-                </FITSExportButton>
-              ))}
-              {scienceSpectrumId && (
-                <FITSExportButton
-                  href={`/spectrum/${scienceSpectrumId}/calibrated-fits`}
-                  disabled={
-                    !isValid || isSubmitting || pixelToWavelengthFunction instanceof CustomError
-                  }
-                  fields={exportFields}
-                >
-                  <span className="icon-[ph--planet]" />
-                  Download science
-                </FITSExportButton>
-              )}
-            </div>
-          )
-        }}
+        {({ isValid, isSubmitting, values }) => (
+          <CalibrationDownloads
+            lampSpectrumIds={lampSpectrumIds}
+            scienceSpectrumId={scienceSpectrumId}
+            disabled={!isValid || isSubmitting || fit.combined instanceof CustomError}
+            fields={[
+              ...exportMetadata,
+              ...calibrationMetadataFields({
+                material: values.material,
+                inferenceFunction: values.inferenceFunction,
+                CALNOTES: values.CALNOTES.value,
+                "CALNOTES?": values.CALNOTES.isKnown,
+              }),
+            ]}
+          />
+        )}
       </form.Subscribe>
     </>
   )

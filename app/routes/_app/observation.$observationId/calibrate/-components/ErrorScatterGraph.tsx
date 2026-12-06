@@ -11,6 +11,7 @@ import type { NumberValue, ScaleLinear } from "@visx/vendor/d3-scale"
 import { useMemo } from "react"
 import { maxBy, minBy } from "~/lib/array-stats"
 import { CustomError } from "~/lib/utils"
+import { DELETE_CURSOR, pairMatches } from "../-utils/spectrum-marks"
 import { GraphInErrorCase } from "./GraphInErrorCase"
 
 const C_KMS = 299_792.458
@@ -24,6 +25,10 @@ const formatNumber = new Intl.NumberFormat("en-US", {
 
 const getX = (p: { Å: number; E: number }) => p.Å
 const getY = (p: { Å: number; E: number }) => p.E
+
+/** Convierte el error de un punto según la unidad seleccionada */
+const convertE = (point: { Å: number; E: number }, unit: Unit): number =>
+  unit === "km/s" ? (point.E / point.Å) * C_KMS : point.E
 
 const margin = { top: 8, right: 14, bottom: 40, left: 50 }
 
@@ -96,18 +101,12 @@ export function ErrorScatterGraph({
         mY: 0,
       }
 
-    /** Parejas {x:pixel, y:Åindicado} */
-    const matches = []
-    const smallArr = lampPoints.length >= materialPoints.length ? materialPoints : lampPoints
-    for (let i = 0; i < smallArr.length; i++) {
-      matches.push({ x: lampPoints[i].x, y: materialPoints[i].x })
-    }
-
     /** Parejas {Å:Åindicado, E:ÅerrorVsPredicho} */
-    const dispersionErrors = matches.map((match, idx) => {
-      const dispersionError = match.y - pixelToWavelengthFunction(match.x)
-      return { idxMatch: idx, Å: match.y, E: dispersionError }
-    })
+    const dispersionErrors = pairMatches(lampPoints, materialPoints).map((match) => ({
+      idxMatch: match.index,
+      Å: match.wavelength,
+      E: match.wavelength - pixelToWavelengthFunction(match.pixel),
+    }))
 
     /** Escalas min y max para valores a mostrar en el grafico*/
     const xMin = minBy(dispersionErrors, getX) ?? 0
@@ -123,14 +122,9 @@ export function ErrorScatterGraph({
     return { dispersionErrors, xScale, yScale, mX, mY }
   }, [lampPoints, materialPoints, pixelToWavelengthFunction])
 
-  /** Convierte el error de un punto según la unidad seleccionada */
-  const convertE = (point: { Å: number; E: number }): number =>
-    unit === "km/s" ? (point.E / point.Å) * C_KMS : point.E
-
   /** Puntos con el valor Y convertido a la unidad activa */
   const convertedErrors = useMemo(
-    () => dispersionErrors.map((p) => ({ ...p, E: convertE(p) })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => dispersionErrors.map((p) => ({ ...p, E: convertE(p, unit) })),
     [dispersionErrors, unit],
   )
 
@@ -222,10 +216,7 @@ export function ErrorScatterGraph({
                   e.stopPropagation()
                   handleDeleteIndex(match.idxMatch)
                 }}
-                style={{
-                    cursor:
-                      "url('data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 height=%2216%22 width=%2216%22><text y=%2214%22 font-size=%2216%22 fill=%22red%22>✖</text></svg>') 8 8, not-allowed",
-                  }}
+                style={{ cursor: DELETE_CURSOR }}
               />
             ))}
 
@@ -256,7 +247,9 @@ export function ErrorScatterGraph({
             </div>
             <div className="flex justify-between">
               <span className="font-bold">E ({unit}):</span>
-              <span className="text-right font-mono">{formatNumber(convertE(tooltipData))}</span>
+              <span className="text-right font-mono">
+                {formatNumber(convertE(tooltipData, unit))}
+              </span>
             </div>
           </div>
         </Tooltip>
