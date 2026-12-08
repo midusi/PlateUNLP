@@ -9,6 +9,8 @@ import { routeTree } from "./routeTree.gen"
 export function getRouter() {
   const queryClient = new QueryClient()
 
+  let isNewPage = false
+
   const router = createRouter({
     routeTree,
     context: { queryClient },
@@ -16,24 +18,18 @@ export function getRouter() {
     defaultErrorComponent: DefaultCatchBoundary,
     defaultNotFoundComponent: () => <NotFound />,
     defaultPendingComponent: Pending,
-    scrollRestoration: false,
+    scrollRestoration: true,
+    scrollToTopSelectors: [
+      () => (isNewPage ? document.querySelector("[data-scroll-container]") : null),
+    ],
     // Do not cache route's data after it's unloaded
     defaultGcTime: 0,
   })
 
   if (typeof document !== "undefined") {
+    history.scrollRestoration = "manual"
     router.history.subscribe(({ action }) => {
-      const container = document.querySelector("[data-scroll-container]")
-      if (!container) return
-
-      if (action.type === "PUSH" || action.type === "REPLACE") {
-        container.scrollTo({ top: 0 })
-      } else if (action.type === "BACK" || action.type === "FORWARD") {
-        setTimeout(() => {
-          const c = document.querySelector("[data-scroll-container]")
-          c?.scrollTo({ top: c.scrollHeight })
-        }, 500)
-      }
+      isNewPage = action.type === "PUSH" || action.type === "REPLACE"
     })
   }
 
