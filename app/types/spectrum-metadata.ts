@@ -142,6 +142,90 @@ export function getObservationMetadataCompletion(
   }
 }
 
+/** AIRMASS is physically 1 at zenith and rarely exceeds ~3 for usable spectra. */
+const AIRMASS_MIN = 1
+const AIRMASS_MAX = 3
+
+/**
+ * Southern-hemisphere use case: objects north of +10° are unusual for this
+ * observatory. The full possible range (−90° to +90°) is enforced by the
+ * `declination()` validator; this is only an atypical-value warning.
+ */
+const DEC_EXPECTED_MAX_DEG = 10
+
+/** Known IMAGETYP values for this observatory. */
+const IMAGETYP_KNOWN_VALUES = ["object", "dark", "zero", "flat", "arc"]
+
+/**
+ * Returns a map of field name → warning message for observation metadata values
+ * that are valid but atypical. Only fields with `isKnown: true` and a non-empty
+ * value are evaluated. Returns an empty object when everything looks normal.
+ */
+export function getObservationMetadataWarnings(
+  metadata: z.infer<typeof ObservationMetadataSchema>,
+): Partial<Record<keyof z.infer<typeof ObservationMetadataSchema>, string>> {
+  const warnings: Partial<Record<keyof z.infer<typeof ObservationMetadataSchema>, string>> = {}
+
+  // AIRMASS: expected approx. 1 to 3
+  const airmass = metadata.AIRMASS
+  if (airmass.isKnown && airmass.value !== "") {
+    const val = Number(airmass.value)
+    if (!Number.isNaN(val) && (val < AIRMASS_MIN || val > AIRMASS_MAX)) {
+      warnings.AIRMASS = `Expected approx. ${AIRMASS_MIN} to ${AIRMASS_MAX}; review coordinates and observation date.`
+    }
+  }
+
+  // DEC / DEC2000 / DEC1950: expected −90° to +10° (southern hemisphere)
+  const decWarning = `Expected −90° to +${DEC_EXPECTED_MAX_DEG}° for southern-hemisphere targets.`
+  for (const key of ["DEC", "DEC2000", "DEC1950"] as const) {
+    const field = metadata[key]
+    if (field.isKnown && field.value !== "") {
+      const totalDeg = sexagesimalToDeg(field.value)
+      if (totalDeg !== null && totalDeg > DEC_EXPECTED_MAX_DEG) {
+        warnings[key] = decWarning
+      }
+    }
+  }
+
+  // EQUINOX: first four digits should match the year of DATE-OBS
+  const equinox = metadata.EQUINOX
+  const dateObs = metadata["DATE-OBS"]
+  if (equinox.isKnown && equinox.value !== "" && dateObs.isKnown && dateObs.value !== "") {
+    const obsYear = dateObs.value.slice(0, 4)
+    const equinoxYear = equinox.value.trim().slice(0, 4)
+    if (obsYear !== equinoxYear) {
+      warnings.EQUINOX = `The first four digits should match the observation year (${obsYear}).`
+    }
+  }
+
+  // IMAGETYP: expected one of the known values
+  const imagetyp = metadata.IMAGETYP
+  if (imagetyp.isKnown && imagetyp.value !== "") {
+    const normalized = imagetyp.value.trim().toLowerCase()
+    if (!IMAGETYP_KNOWN_VALUES.includes(normalized)) {
+      warnings.IMAGETYP = `Expected one of: ${IMAGETYP_KNOWN_VALUES.join(", ")}.`
+    }
+  }
+
+  return warnings
+}
+
+/**
+ * Converts a signed sexagesimal string (±dd:mm:ss.sss) to decimal degrees.
+ * Returns null if the string cannot be parsed.
+ */
+function sexagesimalToDeg(s: string): number | null {
+  const sign = s.startsWith("-") ? -1 : 1
+  const abs = s.replace(/^[+-]/, "")
+  const parts = abs.split(":")
+  if (parts.length < 2) return null
+  const deg = Number(parts[0])
+  const min = Number(parts[1])
+  const sec = Number(parts[2] ?? 0)
+  if ([deg, min, sec].some(Number.isNaN)) return null
+  return sign * (deg + min / 60 + sec / 3600)
+}
+
 /** Limites del grado de ajuste de la traza de un espectro. */
 export const FIT_DEGREE_MIN = 1
 export const FIT_DEGREE_MAX = 8

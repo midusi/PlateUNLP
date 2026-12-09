@@ -1,7 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete"
 import { useStore } from "@tanstack/react-form"
 import { Button } from "~/components/ui/button"
-import { Field, FieldDescription, FieldError, FieldLabel } from "~/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel, FieldWarning } from "~/components/ui/field"
 import { inputClassname } from "~/components/ui/input"
 import { withFieldGroup } from "~/hooks/use-app-form"
 import { cn } from "~/lib/utils"
@@ -11,6 +11,7 @@ type AutocompleteFieldWithKnownProps = {
   label?: React.ReactNode
   description?: React.ReactNode
   placeholder?: string
+  warning?: string
   /** Suggested values offered while typing. Free text is still allowed. */
   options: string[]
   /** Fired when the user commits a suggestion (picks an item from the list). */
@@ -33,6 +34,7 @@ export const AutocompleteFieldWithKnown = withFieldGroup<
     label,
     description,
     placeholder,
+    warning,
     options,
     onSelect,
   }) {
@@ -118,6 +120,7 @@ export const AutocompleteFieldWithKnown = withFieldGroup<
                 // @ts-expect-error https://github.com/TanStack/form/issues/1652
                 <FieldError>{field.state.meta.errors[0]!.message}</FieldError>
               )}
+              <FieldWarning>{warning}</FieldWarning>
             </>
           )}
         </group.AppField>
