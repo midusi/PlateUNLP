@@ -45,4 +45,22 @@ function FieldError({ className, match, ...props }: FieldPrimitive.Error.Props) 
   )
 }
 
-export { Field, FieldControl, FieldDescription, FieldError, FieldLabel }
+function FieldWarning({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"p">) {
+  if (!children) return null
+  return (
+    <p
+      data-slot="field-warning"
+      className={cn("flex items-center gap-1 text-amber-400 text-sm", className)}
+      {...props}
+    >
+      <span className="icon-[ph--warning-bold] shrink-0" aria-hidden="true" />
+      {children}
+    </p>
+  )
+}
+
+export { Field, FieldControl, FieldDescription, FieldError, FieldLabel, FieldWarning }

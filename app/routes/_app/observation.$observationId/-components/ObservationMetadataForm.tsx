@@ -1,4 +1,5 @@
 import { Collapsible } from "@base-ui/react/collapsible"
+import { useStore } from "@tanstack/react-form"
 import { useMutation } from "@tanstack/react-query"
 import type { z } from "zod"
 import { AutocompleteFieldWithKnown } from "~/components/forms/autocomplete-field-with-known"
@@ -14,6 +15,7 @@ import { cn } from "~/lib/utils"
 import {
   exportsComputedMetadata,
   getObservationMetadataCompletion,
+  getObservationMetadataWarnings,
   ObservationMetadataSchema,
 } from "~/types/spectrum-metadata"
 import { computeObservationMetadata } from "../-actions/compute-observation-metadata"
@@ -84,6 +86,10 @@ export function ObservationMetadataForm({
       }
     },
   })
+
+  const warnings = useStore(form.store, (state) =>
+    getObservationMetadataWarnings(state.values),
+  )
 
   return (
     <Collapsible.Root defaultOpen={true}>
@@ -165,6 +171,7 @@ export function ObservationMetadataForm({
               placeholder="e.g. object"
               description="Observation type: object, dark, zero, flat, or arc."
               options={["object", "dark", "zero", "flat", "arc"]}
+              warning={warnings.IMAGETYP}
             />
 
             <form.Subscribe selector={(state) => exportsComputedMetadata(state.values.IMAGETYP)}>
@@ -233,6 +240,7 @@ export function ObservationMetadataForm({
                       label="AIRMASS"
                       placeholder="e.g. 1.152887"
                       description="Airmass of the object at the time of observation."
+                      warning={warnings.AIRMASS}
                     />
 
                     <TextFieldWithKnown
@@ -272,6 +280,7 @@ export function ObservationMetadataForm({
                       label="DEC"
                       placeholder="e.g. -00:20:24.9813"
                       description='Declination in FK4 format ("d:m:s").'
+                      warning={warnings.DEC}
                     />
                     <TextFieldWithKnown
                       form={form}
@@ -279,6 +288,7 @@ export function ObservationMetadataForm({
                       label="EQUINOX"
                       placeholder="e.g. 1976.1"
                       description="Equinox of RA and DEC."
+                      warning={warnings.EQUINOX}
                     />
 
                     <TextFieldWithKnown
@@ -294,6 +304,7 @@ export function ObservationMetadataForm({
                       label="DEC2000"
                       placeholder="e.g. -00:35:45.009"
                       description="Declination in ICRS J2000."
+                      warning={warnings.DEC2000}
                     />
                     <TextFieldWithKnown
                       form={form}
@@ -316,6 +327,7 @@ export function ObservationMetadataForm({
                       label="DEC1950"
                       placeholder="e.g. -00:20:24.8767"
                       description="Declination in FK4 J1950.0."
+                      warning={warnings.DEC1950}
                     />
                   </>
                 ) : null

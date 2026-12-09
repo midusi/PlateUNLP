@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form"
 import { Button } from "~/components/ui/button"
-import { Field, FieldDescription, FieldError, FieldLabel } from "~/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel, FieldWarning } from "~/components/ui/field"
 import { Input } from "~/components/ui/input"
 import { withFieldGroup } from "~/hooks/use-app-form"
 import { cn } from "~/lib/utils"
@@ -9,6 +9,7 @@ type TextFieldWithKnownProps = {
   className?: string
   label?: React.ReactNode
   description?: React.ReactNode
+  warning?: string
 } & Pick<React.ComponentProps<typeof Input>, "placeholder" | "type" | "step">
 
 type Fields = {
@@ -17,7 +18,7 @@ type Fields = {
 }
 
 export const TextFieldWithKnown = withFieldGroup<Fields, unknown, TextFieldWithKnownProps>({
-  render: function Render({ group, className, label, description, placeholder, ...props }) {
+  render: function Render({ group, className, label, description, placeholder, warning, ...props }) {
     const isKnown = useStore(group.store, (state) => state.values.isKnown)
 
     return (
@@ -55,6 +56,7 @@ export const TextFieldWithKnown = withFieldGroup<Fields, unknown, TextFieldWithK
                 // @ts-expect-error https://github.com/TanStack/form/issues/1652
                 <FieldError>{field.state.meta.errors[0]!.message}</FieldError>
               )}
+              <FieldWarning>{warning}</FieldWarning>
             </>
           )}
         </group.AppField>
