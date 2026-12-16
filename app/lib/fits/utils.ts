@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz"
 import { UTCDate } from "@date-fns/utc"
 import { formatDate } from "date-fns"
 import { FITS } from "fits2js"
+import { toASCII } from "../ascii"
 import { normalizeLocalDateTime } from "../local-datetime"
 
 const BLANK_LENGTH = 80 - 8
@@ -24,7 +25,7 @@ export function setTextCard(
   value: string | undefined,
   comment: string,
 ) {
-  fits.header.set(keyword, value ?? "", { comment })
+  fits.header.set(keyword, toASCII(value), { comment })
 }
 
 /**
@@ -102,7 +103,7 @@ export function flipVerticalUint16(pixels: Uint16Array, width: number, height: n
 }
 
 export function sanitizeFilename(value: string): string {
-  return value
+  return toASCII(value)
     .trim()
     .replace(/[^A-Za-z0-9._-]+/g, "_")
     .replace(/^_+|_+$/g, "")
@@ -171,12 +172,4 @@ export function inferRadesys(metadata: {
 
 export function toFITSDateTimeString(value: Date): string {
   return value.toISOString().replace(/\.\d{3}Z$/, "")
-}
-
-export function toASCIIHeaderString(value: string | undefined) {
-  if (!value) return ""
-  return value
-    .normalize("NFD") // Split accented letters into base letter + combining mark, e.g. "á" -> "a" + accent.
-    .replace(/[\u0300-\u036f]/g, "") // Remove the combining marks so accented Latin letters become plain ASCII letters.
-    .replace(/[^\x20-\x7E]/g, "") // Drop any remaining character outside printable ASCII, which FITS headers require.
 }
