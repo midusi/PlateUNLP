@@ -1,4 +1,5 @@
 import type { FITS } from "fits2js"
+import { toASCII } from "../ascii"
 import {
   appendSectionBanner,
   derivePixelSizeFromScanResolution,
@@ -7,7 +8,6 @@ import {
   setExposureTimeCard,
   setNumericCard,
   setTextCard,
-  toASCIIHeaderString,
   toFITSDateTimeString,
   toLocalObservationDateTime,
 } from "./utils"
@@ -204,7 +204,7 @@ export function addWavelengthAxisWCS(
 export function addDataFileMetadata(fits: FITS, fileName: string, origin?: string) {
   appendSectionBanner(fits, "Data files")
   fits.header.set("FILENAME", fileName, { comment: "filename of this file" })
-  fits.header.set("ORIGIN", toASCIIHeaderString(origin), { comment: "origin of this file" })
+  fits.header.set("ORIGIN", toASCII(origin), { comment: "origin of this file" })
   fits.header.set("DATE", toFITSDateTimeString(new Date()), {
     comment: "last change of this file",
   })
