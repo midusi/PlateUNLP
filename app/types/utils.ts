@@ -1,21 +1,20 @@
 import { TZDate } from "@date-fns/tz"
 import { z } from "zod"
+import { findUnconvertibleCharacter } from "../lib/ascii"
 
 /**
- * As per the FITS standard version 4.0 section "4.2.1.1 Single-record string
- * keywords", this function returns a Zod type that validates a printable ASCII
- * string that can be used as a FITS keyword. That is, characters between
- * space (0x20) and tilde (0x7E), inclusive.
+ * Text metadata. FITS headers only admit printable ASCII (standard version 4.0,
+ * section "4.2.1.1 Single-record string keywords"), but the value is stored as
+ * the user types it: accents, typographic quotes and the like are converted when
+ * exported (see `~/lib/ascii`). Only characters that would be lost are rejected.
  */
 export const fitsString = () =>
   z
     .string()
     .trim()
-    .regex(/^[\x20-\x7E]*$/g, {
-      error: ({ input }) => {
-        const c = input?.match(/[^\x20-\x7E]/g)?.[0]
-        return `Invalid character: '${c}'`
-      },
+    .superRefine((value, ctx) => {
+      const c = findUnconvertibleCharacter(value)
+      if (c !== undefined) ctx.addIssue({ code: "custom", message: `Invalid character: '${c}'` })
     })
 
 /**
