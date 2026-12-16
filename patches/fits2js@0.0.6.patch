@@ -1,0 +1,13 @@
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 26c2d7cb3ca3d6d4356287cc61a7b12df4ce30ba..44a61f77842b91ae1167cdbc936ee9d25c4d59a0 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -485,7 +485,7 @@ var Card = class Card {
+ 			emptyComments: 0,
+ 			cards: []
+ 		};
+-		for (let strLength = LENGTH_AVAILABLE - minimumCommentLength; strLength > 1; strLength--) {
++		for (let strLength = LENGTH_AVAILABLE - minimumCommentLength; strLength > 2; strLength--) {
+ 			const cards = [];
+ 			let remainingString = escapedValue;
+ 			const remainingComment = [...commentParts];
