@@ -51,7 +51,7 @@ export function UploadPlate({ projectId }: { projectId: string }) {
       setState("preview")
     },
     onError: (error) => {
-      notifyError(error.message || "The file could not be read")
+      notifyError("Failed to open the file", error)
       setState("idle")
       if (fileInputRef.current) fileInputRef.current.value = ""
     },
