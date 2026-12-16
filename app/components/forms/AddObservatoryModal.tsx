@@ -31,13 +31,7 @@ const TIME_ZONES = Intl.supportedValuesOf("timeZone")
  * Searchable time zone list rendered inline inside the modal (no popover), because a floating
  * popover opened from inside a Dialog did not open. The value is the exact IANA string.
  */
-function TimeZonePicker({
-  value,
-  onChange,
-}: {
-  value: string
-  onChange: (value: string) => void
-}) {
+function TimeZonePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState(false)
 
@@ -117,12 +111,15 @@ function createAddObservatoryFormSchema(existingIds: string[]) {
   return z
     .object({
       name: z.string().trim().min(1, "Name is required."),
-      latitude: z.number().min(-90, "Must be between -90 and 90.").max(90, "Must be between -90 and 90."),
+      latitude: z
+        .number("Required.")
+        .min(-90, "Must be between -90 and 90.")
+        .max(90, "Must be between -90 and 90."),
       longitude: z
-        .number()
+        .number("Required.")
         .min(-180, "Must be between -180 and 180.")
         .max(180, "Must be between -180 and 180."),
-      elevation: z.number(),
+      elevation: z.number("Required."),
       timezone: z.string().min(1, "Select a time zone."),
       aliases: z.string(),
     })
@@ -147,9 +144,9 @@ export function AddObservatoryModal({
   const form = useAppForm({
     defaultValues: {
       name: initialName,
-      latitude: 0,
-      longitude: 0,
-      elevation: 0,
+      latitude: Number.NaN,
+      longitude: Number.NaN,
+      elevation: Number.NaN,
       timezone: "",
       aliases: "",
     },
@@ -191,18 +188,20 @@ export function AddObservatoryModal({
         </DialogHeader>
         <div className="flex min-w-0 flex-col gap-4">
           <form.AppField name="name">
-            {(field) => <field.TextField label="Name" placeholder="e.g. Observatorio de La Plata" />}
+            {(field) => (
+              <field.TextField label="Name" placeholder="e.g. Observatorio de La Plata" />
+            )}
           </form.AppField>
           <div className="grid grid-cols-2 items-start gap-4">
             <form.AppField name="latitude">
-              {(field) => <field.NumberField label="Latitude (°)" decimals={4} />}
+              {(field) => <field.NumberField label="Latitude (°)" allowEmpty decimals={4} />}
             </form.AppField>
             <form.AppField name="longitude">
-              {(field) => <field.NumberField label="Longitude (°)" decimals={4} />}
+              {(field) => <field.NumberField label="Longitude (°)" allowEmpty decimals={4} />}
             </form.AppField>
           </div>
           <form.AppField name="elevation">
-            {(field) => <field.NumberField label="Elevation (m)" decimals={1} />}
+            {(field) => <field.NumberField label="Elevation (m)" allowEmpty decimals={1} />}
           </form.AppField>
           <form.Field name="timezone">
             {(field) => (
