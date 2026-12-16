@@ -108,6 +108,7 @@ export const ianaTimezone = () =>
   z
     .string()
     .min(1)
+    .regex(/^[A-Za-z]/, "Invalid IANA time zone, it must start with a letter")
     .refine((tz) => {
       try {
         return !Number.isNaN(new TZDate(0, tz).getTime())
