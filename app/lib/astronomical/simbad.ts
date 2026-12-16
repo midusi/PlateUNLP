@@ -7,6 +7,7 @@
 import dedent from "dedent"
 import { err, ok, type Result } from "neverthrow"
 import { z } from "zod"
+import { toASCII } from "~/lib/ascii"
 import { log } from "~/lib/log"
 
 /**
@@ -148,7 +149,7 @@ export async function queryObjectById(
     "%COO(d;A;FK4;B1950;1950)\n"+
     "%COO(d;D;FK4;B1950;1950)\n"+
     "%SP(S)"
-    query id ${object}
+    query id ${toASCII(object)}
   `
   const res = await querySimbad(script)
   if (res.isErr()) return err(res.error)
