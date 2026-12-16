@@ -9,3 +9,5 @@ allowBuilds:
   protobufjs: true
   sharp: true
   skia-canvas: false
+patchedDependencies:
+  fits2js@0.0.6: patches/fits2js@0.0.6.patch
