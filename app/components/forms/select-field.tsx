@@ -86,7 +86,7 @@ export function SelectField({ className, label, description, options }: SelectFi
             </div>
             <Combobox.Empty>
               <p className="px-2 py-4 text-center text-muted-foreground text-sm">
-                No obervatories found.
+                No observatories found.
               </p>
             </Combobox.Empty>
             <Combobox.List className="scrollbar-border max-h-[300px] scroll-py-2 overflow-y-auto overscroll-contain px-2 pb-2 empty:p-0">
