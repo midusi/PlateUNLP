@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { decode, encodeDataURL, type Image } from "image-js"
 import { useMemo, useRef, useState } from "react"
@@ -13,6 +14,7 @@ import {
 } from "~/components/ui/dialog"
 import { SUPPORTED_PLATE_MIMETYPES } from "~/consts"
 import { notifyError } from "~/lib/notifications"
+import { filePreview } from "../-actions/file-preview"
 import { uploadPlate } from "../-actions/upload-plate"
 
 export function UploadPlate({ projectId }: { projectId: string }) {
@@ -28,6 +30,32 @@ export function UploadPlate({ projectId }: { projectId: string }) {
   const formRef = useRef<HTMLFormElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const imageUrl = useMemo(() => (image ? encodeDataURL(image) : undefined), [image])
+
+  const previewMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const body = new FormData()
+      body.set("plate", file)
+      body.set("projectId", projectId)
+
+      const result = await filePreview({ data: body })
+      if (!result.success) throw new Error(result.error)
+
+      const bytes = Uint8Array.from(atob(result.image), (c) => c.charCodeAt(0))
+      return decode(bytes)
+    },
+    onSuccess: (img, file) => {
+      setRotate(0)
+      setIsInverted(false)
+      setImage(img)
+      setFilename(file.name)
+      setState("preview")
+    },
+    onError: (error) => {
+      notifyError(error.message || "The file could not be read")
+      setState("idle")
+      if (fileInputRef.current) fileInputRef.current.value = ""
+    },
+  })
 
   return (
     <form
@@ -56,7 +84,7 @@ export function UploadPlate({ projectId }: { projectId: string }) {
         type="file"
         accept={SUPPORTED_PLATE_MIMETYPES.join(", ")}
         multiple={false}
-        onChange={async (e) => {
+        onChange={(e) => {
           const file = e.target.files?.[0]
           if (!file) return
 
@@ -66,15 +94,7 @@ export function UploadPlate({ projectId }: { projectId: string }) {
           }
 
           setState("reading")
-
-          const data = await file.arrayBuffer()
-          let img = decode(new Uint8Array(data))
-          img = img.resize({ width: 400 })
-
-          setRotate(0)
-          setImage(img)
-          setFilename(file.name)
-          setState("preview")
+          previewMutation.mutate(file)
         }}
       />
       <input type="hidden" name="projectId" value={projectId} />
@@ -142,9 +162,8 @@ export function UploadPlate({ projectId }: { projectId: string }) {
               size="icon"
               disabled={state === "uploading"}
               onClick={() => {
-                setImage(image!.invert());
-                setIsInverted((prev) => !prev);
-                setImage(image!.invert());
+                setImage(image!.invert())
+                setIsInverted((prev) => !prev)
               }}
             >
 
