@@ -32,7 +32,6 @@ export function NumberField({
   const { value } = field.state
   const formatted = Number.isNaN(value) ? "" : value.toFixed(decimals)
 
-
   return (
     <Field className={className}>
       {label && <FieldLabel>{label}</FieldLabel>}
@@ -41,6 +40,7 @@ export function NumberField({
         className={`disabled:bg-gray-200 ${hight_modifier}`}
         type="number"
         name={field.name}
+        disabled={disabled}
         value={draft !== null && Object.is(parse(draft), value) ? draft : formatted}
         onBlur={() => {
           setDraft(null)
@@ -50,7 +50,7 @@ export function NumberField({
           setDraft(e.target.value)
           field.handleChange(parse(e.target.value))
         }}
-      ></Input>
+      />
       {description && <FieldDescription>{description}</FieldDescription>}
       {errors.length > 0 && <FieldError>{errors[0].message}</FieldError>}
     </Field>
