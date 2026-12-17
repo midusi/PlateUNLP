@@ -17,7 +17,13 @@ const STATUS: Record<SaveStatus, { text: string; icon: string }> = {
 export function MetadataSaveStatus({ status }: { status: SaveStatus }) {
   const { text, icon } = STATUS[status]
   return (
-    <p role="status" className="flex items-center text-muted-foreground text-xs italic">
+    <p
+      role="status"
+      className={cn(
+        "flex items-center text-muted-foreground text-xs italic",
+        (status === "invalid" || status === "failed") && "text-destructive",
+      )}
+    >
       <span>{text}</span>
       <span className={cn("ml-1 size-3", icon)} />
     </p>

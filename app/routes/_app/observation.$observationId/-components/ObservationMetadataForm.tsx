@@ -3,6 +3,7 @@ import { useStore } from "@tanstack/react-form"
 import { useMutation } from "@tanstack/react-query"
 import type { z } from "zod"
 import { AutocompleteFieldWithKnown } from "~/components/forms/autocomplete-field-with-known"
+import { MetadataHeaderAlert } from "~/components/forms/MetadataHeaderAlert"
 import { MetadataSaveStatus } from "~/components/forms/MetadataSaveStatus"
 import { TextFieldWithKnown } from "~/components/forms/text-field-with-known"
 import { TextAreaFieldWithKnown } from "~/components/forms/textarea-field-with-known"
@@ -85,6 +86,7 @@ export function ObservationMetadataForm({
           <form.Subscribe selector={(state) => getObservationMetadataCompletion(state.values)}>
             {({ completed, total, percentage }) => (
               <div className="flex items-center justify-end gap-2">
+                <MetadataHeaderAlert status={status} missing={total - completed} />
                 <span className="text-muted-foreground text-sm">
                   {completed}/{total}
                 </span>

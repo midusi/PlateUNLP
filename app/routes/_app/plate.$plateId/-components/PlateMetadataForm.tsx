@@ -2,6 +2,7 @@ import { Collapsible } from "@base-ui/react/collapsible"
 import { useRouter } from "@tanstack/react-router"
 import type { z } from "zod"
 import { AutocompleteFieldWithKnown } from "~/components/forms/autocomplete-field-with-known"
+import { MetadataHeaderAlert } from "~/components/forms/MetadataHeaderAlert"
 import { MetadataSaveStatus } from "~/components/forms/MetadataSaveStatus"
 import { SelectObservatory } from "~/components/forms/SelectObservatory"
 import { TextFieldWithKnown } from "~/components/forms/text-field-with-known"
@@ -68,6 +69,7 @@ export function PlateMetadataForm({
           <form.Subscribe selector={(state) => getPlateMetadataCompletion(state.values)}>
             {({ completed, total, percentage }) => (
               <div className="flex items-center justify-end gap-2">
+                <MetadataHeaderAlert status={status} missing={total - completed} />
                 <span className="text-muted-foreground text-sm">
                   {completed}/{total}
                 </span>
