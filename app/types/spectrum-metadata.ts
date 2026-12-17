@@ -23,6 +23,11 @@ const knowable = <T extends z.ZodType<string, string>>(field: T) =>
       return z.NEVER
     })
 
+/** Whether a single field of a metadata form passes its own validation. */
+function isValidField(schema: z.ZodObject, key: string, value: unknown): boolean {
+  return (schema.shape[key] as z.ZodType | undefined)?.safeParse(value).success ?? true
+}
+
 /**
  * Part of the spectrum metadata is shared among all the spectra in a plate.
  * This schema defines the metadata for a single plate.
@@ -49,6 +54,7 @@ export const PlateMetadataSchema = z.object({
 /**
  * Compute the completion percentage of the plate metadata.
  * It counts how many fields are filled in, considering `isKnown` and `value`.
+ * Fields with an invalid value aren't counted, since they can't be saved.
  */
 export function getPlateMetadataCompletion(metadata: z.infer<typeof PlateMetadataSchema>): {
   completed: number
@@ -56,7 +62,8 @@ export function getPlateMetadataCompletion(metadata: z.infer<typeof PlateMetadat
   percentage: number
 } {
   const total = Object.keys(PlateMetadataSchema.shape).length
-  const completed = Object.values(metadata).filter((value) => {
+  const completed = Object.entries(metadata).filter(([key, value]) => {
+    if (!isValidField(PlateMetadataSchema, key, value)) return false
     if (typeof value === "object") {
       return !value.isKnown || value.value.length > 0
     }
@@ -140,7 +147,8 @@ export function getObservationMetadataCompletion(
     ([key]) => showComputed || !COMPUTED_FIELD_SET.has(key),
   )
   const total = entries.length
-  const completed = entries.filter(([, value]) => {
+  const completed = entries.filter(([key, value]) => {
+    if (!isValidField(ObservationMetadataSchema, key, value)) return false
     if (value && typeof value === "object") {
       return !value.isKnown || value.value.length > 0
     }
