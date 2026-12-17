@@ -211,7 +211,7 @@ function PlateStatusIndicators({
               {allDone && (
                 <StatusCircle
                   state="done"
-                  label={`${obsData ? formatObservation({ name: obsData["OBS-N"], OBJECT: obsData.OBJECT }) : obs.obsN} completada`}
+                  label={`${obsData ? formatObservation(obsData) : obs.obsN} completada`}
                 />
               )}
             </div>
@@ -307,7 +307,7 @@ const columns = [
                   backgroundImage: `linear-gradient(to right, var(--color-background) 25%, 75%, transparent)`,
                 }}
               >
-                {formatObservation({ name: obs["OBS-N"], OBJECT: obs.OBJECT })}
+                {formatObservation(obs)}
               </span>
               <div className="table-cell w-full" />
             </Link>
@@ -351,7 +351,7 @@ function RouteComponent() {
   const [sorting, setSorting] = useState<SortingState>([{ id: "status", desc: false }])
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
-  
+
   const table = useReactTable({
     data: project.plates,
     columns,
