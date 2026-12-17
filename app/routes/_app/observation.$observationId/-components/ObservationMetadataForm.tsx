@@ -3,6 +3,7 @@ import { useStore } from "@tanstack/react-form"
 import { useMutation } from "@tanstack/react-query"
 import type { z } from "zod"
 import { AutocompleteFieldWithKnown } from "~/components/forms/autocomplete-field-with-known"
+import { MetadataSaveStatus } from "~/components/forms/MetadataSaveStatus"
 import { TextFieldWithKnown } from "~/components/forms/text-field-with-known"
 import { TextAreaFieldWithKnown } from "~/components/forms/textarea-field-with-known"
 import { Button } from "~/components/ui/button"
@@ -10,6 +11,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "~/componen
 import { Progress } from "~/components/ui/progress"
 import { Separator } from "~/components/ui/separator"
 import { useAppForm } from "~/hooks/use-app-form"
+import { useAutosave } from "~/hooks/use-autosave"
 import { notifyError } from "~/lib/notifications"
 import { cn } from "~/lib/utils"
 import {
@@ -21,45 +23,30 @@ import {
 import { computeObservationMetadata } from "../-actions/compute-observation-metadata"
 import { updateObservationMetadata } from "../-actions/update-observation-metadata"
 
-export function useObservationForm({
-  observationId,
-  defaultValues,
-}: {
-  observationId: string
-  defaultValues: z.output<typeof ObservationMetadataSchema>
-}) {
+export function useObservationForm(defaultValues: z.output<typeof ObservationMetadataSchema>) {
   return useAppForm({
     defaultValues,
     validators: { onChange: ObservationMetadataSchema },
-    onSubmit: async ({ value, formApi }) => {
-      try {
-        await updateObservationMetadata({
-          data: { observationId, metadata: value },
-        })
-        formApi.reset(value)
-      } catch (error) {
-        notifyError("Failed to update observation metadata", error)
-      }
-    },
-    listeners: {
-      onChange: ({ formApi }) => {
-        // autosave logic
-        if (formApi.state.isValid) {
-          formApi.handleSubmit()
-        }
-      },
-      onChangeDebounceMs: 500,
-    },
   })
 }
 
 export function ObservationMetadataForm({
   form,
+  observationId,
   OBSERVAT,
 }: {
   form: ReturnType<typeof useObservationForm>
+  observationId: string
   OBSERVAT: string
 }) {
+  const { status } = useAutosave(
+    form,
+    async (metadata) => {
+      await updateObservationMetadata({ data: { observationId, metadata } })
+    },
+    "Failed to update observation metadata",
+  )
+
   const { mutate: computeMetadata, isPending: isComputingMetadata } = useMutation({
     mutationFn: async () => {
       try {
@@ -80,7 +67,6 @@ export function ObservationMetadataForm({
         form.setFieldValue("ST", result.ST)
         form.setFieldValue("HA", result.HA)
         form.setFieldValue("AIRMASS", result.AIRMASS)
-        form.handleSubmit()
       } catch (error) {
         notifyError("Failed to compute observation metadata", error)
       }
@@ -345,34 +331,7 @@ export function ObservationMetadataForm({
             />
           </CardContent>
           <CardFooter className="flex justify-end">
-            <form.Subscribe
-              selector={(formState) => [
-                formState.isValid,
-                formState.isSubmitting,
-                formState.isDirty,
-              ]}
-            >
-              {([isValid, isSubmitting, isDirty]) => (
-                <p className="flex items-center text-muted-foreground text-xs italic">
-                  {!isValid ? (
-                    <>
-                      <span>Changes aren't beign saved! Please fix the errors above</span>
-                      <span className="icon-[ph--warning-circle-bold] ml-1 size-3" />
-                    </>
-                  ) : isSubmitting || isDirty ? (
-                    <>
-                      <span>Saving changes...</span>
-                      <span className="icon-[ph--spinner-bold] ml-1 size-3 animate-spin" />
-                    </>
-                  ) : (
-                    <>
-                      <span>Metadata saved on database</span>
-                      <span className="icon-[ph--cloud-arrow-up-bold] ml-1 size-3" />
-                    </>
-                  )}
-                </p>
-              )}
-            </form.Subscribe>
+            <MetadataSaveStatus status={status} />
           </CardFooter>
         </Collapsible.Panel>
       </Card>
