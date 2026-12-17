@@ -3,6 +3,7 @@ import JSZip from "jszip"
 import { db } from "~/db"
 import { extractedSpectrumToFITS, observationToFITSFilename } from "~/lib/fits"
 import { extractedSpectrumMetadata } from "~/lib/fits/from-db"
+import { obsLabel } from "~/lib/obs-n"
 import { orientedIntensity } from "~/lib/oriented-intensity"
 
 // Ruta que devuelve un .zip con un FITS 1D (las intensidades extraidas) por cada espectro.
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_app/observation/$observationId/extracted
         }
 
         const { plate } = observation
-        const obsNameLabel = `${observation.OBJECT}.${observation["OBS-N"]}`
+        const obsNameLabel = `${observation.OBJECT}.${obsLabel(observation.name)}`
 
         // Cada archivo se llama [placa].[obs].[tipo][-1|-2].extracted.fits. Se numera el tipo
         // solo cuando hay mas de un espectro de ese tipo (p. ej. dos lamparas).

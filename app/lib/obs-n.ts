@@ -1,3 +1,5 @@
+import { toASCII } from "./ascii"
+
 const A = "A".charCodeAt(0)
 const Z = "Z".charCodeAt(0)
 
@@ -35,4 +37,14 @@ export function nextObsN(currentMax: string | null | undefined): string {
   if (!currentMax) return "A"
   const idx = obsNToIndex(currentMax)
   return obsNFromIndex(idx < 0 ? 0 : idx + 1)
+}
+
+/**
+ * Label of an observation as the user wrote it, without the default "Obs." prefix
+ * ("Obs. A" -> "A", "Vega" -> "Vega"). This is what goes into filenames and the
+ * OBS-N card; the `OBS-N` column is only the internal sequence.
+ */
+export function obsLabel(name: string): string {
+  // Trim after converting: a dropped character ("α Vega") would leave a space behind.
+  return toASCII(name.replace(/^\s*Obs\.\s*/, "")).trim()
 }

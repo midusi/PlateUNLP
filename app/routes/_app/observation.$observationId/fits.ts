@@ -4,6 +4,7 @@ import { db } from "~/db"
 import { observationToFITSFilename, spectrumCropToFITS, unknownable } from "~/lib/fits"
 import { flipVerticalUint16 } from "~/lib/fits/utils"
 import { log } from "~/lib/log"
+import { obsLabel } from "~/lib/obs-n"
 import { readEditedFile } from "~/lib/uploads"
 
 export const Route = createFileRoute("/_app/observation/$observationId/fits")({
@@ -27,12 +28,8 @@ export const Route = createFileRoute("/_app/observation/$observationId/fits")({
         }
 
         const { plate } = observation
-        const obsNameLabel = observation.OBJECT + "." + observation["OBS-N"]
-        const fileName = observationToFITSFilename(
-          plate["PLATE-N"],
-          obsNameLabel,
-          "observation",
-        )
+        const obsNameLabel = observation.OBJECT + "." + obsLabel(observation.name)
+        const fileName = observationToFITSFilename(plate["PLATE-N"], obsNameLabel, "observation")
 
         // let image = await readUploadedFile(plate.image.id)
         let image = await readEditedFile(plate)
@@ -81,7 +78,7 @@ export const Route = createFileRoute("/_app/observation/$observationId/fits")({
             observer: unknownable(plate.OBSERVER, plate["OBSERVER?"]),
             instrument: unknownable(plate.INSTRUME, plate["INSTRUME?"]),
             detector: unknownable(plate.DETECTOR, plate["DETECTOR?"]),
-            obsN: observation["OBS-N"] || undefined,
+            obsN: obsLabel(observation.name) || undefined,
             objectNotes: unknownable(observation.OBJNOTES, observation["OBJNOTES?"]),
             object: unknownable(observation.OBJECT, observation["OBJECT?"]),
             dateObs: unknownable(observation["DATE-OBS"], observation["DATE-OBS?"]),
