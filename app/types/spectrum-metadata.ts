@@ -6,11 +6,22 @@ import { declination, fitsString, hourAngle, localDate, localDateTime, numericTe
  * Different from `null` or an empty string, which indicates that the user
  * didn't provide a value yet.
  */
-const knowable = <T extends z.ZodType>(field: T) =>
-  z.object({
-    value: field,
-    isKnown: z.boolean(),
-  })
+const knowable = <T extends z.ZodType<string, string>>(field: T) =>
+  z
+    .object({
+      value: z.string(),
+      isKnown: z.boolean(),
+    })
+    // The value of an unknown field isn't used anywhere, so it isn't validated: a leftover
+    // invalid text, hidden behind the disabled input, would block saving the whole form.
+    .transform((data, ctx) => {
+      if (!data.isKnown) return data
+      const parsed = field.safeParse(data.value)
+      if (parsed.success) return { ...data, value: parsed.data }
+      for (const { message } of parsed.error.issues)
+        ctx.addIssue({ code: "custom", message, path: ["value"] })
+      return z.NEVER
+    })
 
 /**
  * Part of the spectrum metadata is shared among all the spectra in a plate.
