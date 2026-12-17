@@ -1,6 +1,5 @@
+import type { SaveStatus } from "~/hooks/use-autosave"
 import { cn } from "~/lib/utils"
-
-export type SaveStatus = "invalid" | "failed" | "saving" | "saved"
 
 const STATUS: Record<SaveStatus, { text: string; icon: string; className?: string }> = {
   invalid: {

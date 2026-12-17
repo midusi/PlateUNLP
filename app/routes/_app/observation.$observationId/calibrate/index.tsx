@@ -1,12 +1,13 @@
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
 import type { z } from "zod"
 import { TextAreaFieldWithKnown } from "~/components/forms/textarea-field-with-known"
 import { Button } from "~/components/ui/button"
 import { Card, CardContent, CardFooter } from "~/components/ui/card"
 import { useAppForm } from "~/hooks/use-app-form"
+import { useAutosave } from "~/hooks/use-autosave"
 import { breadcrumb } from "~/lib/breadcrumbs"
 import {
   calibrationMetadataFields,
@@ -30,12 +31,14 @@ import { toggleObservationMirrored } from "./-actions/toggle-observation-mirrore
 import { updateCalibration } from "./-actions/update-calibration"
 import { CalibrationSettingsUI } from "./-child-forms/CalibrationSettingsUI"
 import { CalibrationDownloads } from "./-components/CalibrationDownloads"
-import { CalibrationSaveStatus, type SaveStatus } from "./-components/CalibrationSaveStatus"
+import { CalibrationSaveStatus } from "./-components/CalibrationSaveStatus"
 import { EmpiricalSpectra } from "./-components/EmpiricalSpectra"
 import { InferenceAnalysisPanel } from "./-components/InferenceAnalysisPanel"
 import { fitCalibration } from "./-utils/inference"
 
 export const Route = createFileRoute("/_app/observation/$observationId/calibrate/")({
+  // El autoguardado parte de los valores montados: otro registro necesita otra pantalla
+  remountDeps: ({ params }) => params,
   component: RouteComponent,
   loader: async ({ params }) => {
     const [project, plate, initialMetadata, spectrums, calibration, listOfMaterials] =
@@ -136,45 +139,23 @@ function RouteComponent() {
     CALNOTES: { value: calibration.CALNOTES, isKnown: calibration["CALNOTES?"] },
   }
 
-  /** Ultimos valores que llegaron a la base, para informar el estado del autoguardado */
-  const [savedValues, setSavedValues] = useState(() => JSON.stringify(defaultValues))
-  const [saveFailed, setSaveFailed] = useState(false)
-
   const form = useAppForm({
     defaultValues,
     validators: { onChange: TeoricalSpectrumConfigSchema, onMount: TeoricalSpectrumConfigSchema },
-    onSubmit: async ({ value }) => {
-      try {
-        setSaveFailed(false)
-        await updateCalibration({
-          data: {
-            ...value,
-            id: calibration.id,
-            inferenceFunction: value.inferenceFunction as typeof calibration.inferenceFunction,
-          },
-        })
-        setSavedValues(JSON.stringify(value))
-      } catch (error) {
-        setSaveFailed(true)
-        notifyError("Failed to update calibration settings", error)
-      }
-    },
   })
-
-  /**
-   * Autoguardado a partir de los valores y no de los `listeners` del formulario: estos solo se
-   * disparan desde un campo, y las marcas se editan con `form.setFieldValue`. El temporizador no
-   * se cancela al desmontar, para no perder el ultimo cambio si se navega enseguida.
-   */
-  const values = useStore(form.store, (s) => s.values)
-  const autosave = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => {
-    clearTimeout(autosave.current)
-    if (JSON.stringify(values) === savedValues) return
-    autosave.current = setTimeout(() => {
-      if (form.state.isValid) form.handleSubmit()
-    }, 500)
-  }, [values, savedValues, form])
+  const { status: saveStatus, isSaving } = useAutosave(
+    form,
+    async (value) => {
+      await updateCalibration({
+        data: {
+          ...value,
+          id: calibration.id,
+          inferenceFunction: value.inferenceFunction as typeof calibration.inferenceFunction,
+        },
+      })
+    },
+    "Failed to update calibration settings",
+  )
 
   const lampPoints = useStore(form.store, (s) => s.values.lampPoints)
   const materialPoints = useStore(form.store, (s) => s.values.materialPoints)
@@ -312,16 +293,7 @@ function RouteComponent() {
             />
           </CardContent>
           <CardFooter className="flex justify-end">
-            <form.Subscribe
-              selector={(state): SaveStatus => {
-                if (!state.isValid) return "invalid"
-                if (!state.isSubmitting && JSON.stringify(state.values) === savedValues)
-                  return "saved"
-                return saveFailed && !state.isSubmitting ? "failed" : "saving"
-              }}
-            >
-              {(status) => <CalibrationSaveStatus status={status} />}
-            </form.Subscribe>
+            <CalibrationSaveStatus status={saveStatus} />
           </CardFooter>
         </Card>
 
@@ -336,15 +308,14 @@ function RouteComponent() {
       <form.Subscribe
         selector={(state) => ({
           isValid: state.isValid,
-          isSubmitting: state.isSubmitting,
           values: state.values,
         })}
       >
-        {({ isValid, isSubmitting, values }) => (
+        {({ isValid, values }) => (
           <CalibrationDownloads
             lampSpectrumIds={lampSpectrumIds}
             scienceSpectrumId={scienceSpectrumId}
-            disabled={!isValid || isSubmitting || fit.combined instanceof CustomError}
+            disabled={!isValid || isSaving || fit.combined instanceof CustomError}
             fields={[
               ...exportMetadata,
               ...calibrationMetadataFields({
