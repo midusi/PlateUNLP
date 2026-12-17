@@ -90,10 +90,9 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/calibrated-fits
           orientedArr.length > 1 ? (wavelengthEnd - wavelengthStart) / (orientedArr.length - 1) : 0
 
         const plate = observation.plate
-        const obsNameLabel = observation.OBJECT + "." + obsLabel(observation.name)
         const fileName = observationToFITSFilename(
           plate["PLATE-N"],
-          obsNameLabel,
+          observation,
           `${spectrum.type}.calibrated`,
         )
 

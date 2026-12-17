@@ -3,7 +3,6 @@ import JSZip from "jszip"
 import { db } from "~/db"
 import { extractedSpectrumToFITS, observationToFITSFilename } from "~/lib/fits"
 import { extractedSpectrumMetadata } from "~/lib/fits/from-db"
-import { obsLabel } from "~/lib/obs-n"
 import { orientedIntensity } from "~/lib/oriented-intensity"
 
 // Ruta que devuelve un .zip con un FITS 1D (las intensidades extraidas) por cada espectro.
@@ -31,9 +30,8 @@ export const Route = createFileRoute("/_app/observation/$observationId/extracted
         }
 
         const { plate } = observation
-        const obsNameLabel = `${observation.OBJECT}.${obsLabel(observation.name)}`
 
-        // Cada archivo se llama [placa].[obs].[tipo][-1|-2].extracted.fits. Se numera el tipo
+        // Cada archivo se llama [placa].[etiqueta].[objeto].[tipo][-1|-2].extracted.fits. Se numera el tipo
         // solo cuando hay mas de un espectro de ese tipo (p. ej. dos lamparas).
         const totalByType = new Map<string, number>()
         for (const spectrum of extracted) {
@@ -50,7 +48,7 @@ export const Route = createFileRoute("/_app/observation/$observationId/extracted
 
           const fileName = observationToFITSFilename(
             plate["PLATE-N"],
-            obsNameLabel,
+            observation,
             `${typeLabel}.extracted`,
           )
           const fits = extractedSpectrumToFITS(
@@ -60,7 +58,7 @@ export const Route = createFileRoute("/_app/observation/$observationId/extracted
           zip.file(fileName, fits.toBuffer())
         }
 
-        const zipName = `${observationToFITSFilename(plate["PLATE-N"], obsNameLabel, "extracted", false)}.zip`
+        const zipName = `${observationToFITSFilename(plate["PLATE-N"], observation, "extracted", false)}.zip`
         const content = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" })
 
         return new Response(new Uint8Array(content), {
