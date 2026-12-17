@@ -16,8 +16,8 @@ export const getProject = createServerFn()
               orderBy: (observation, { asc }) => [asc(observation["OBS-N"])],
               columns: {
                 id: true,
-                "OBS-N": true,
-                OBJECT: true, 
+                name: true,
+                OBJECT: true,
               },
             },
           },
