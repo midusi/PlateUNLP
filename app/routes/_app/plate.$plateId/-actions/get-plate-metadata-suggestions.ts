@@ -19,6 +19,17 @@ export type PlateMetadataSuggestions = {
   scannerDefaults: Record<string, ScannerDefaults>
 }
 
+const SUGGESTED_FIELDS = [
+  "TELESCOPE",
+  "INSTRUME",
+  "DETECTOR",
+  "OBSERVER",
+  "SCANNER",
+  "SCANSOFT",
+  "SCANAUTH",
+  "SCANCOL",
+] as const
+
 const KNOWN_DETECTOR_EMULSIONS = ["IIIa-0", "103a-F3", "IIa-J"]
 
 function distinct(values: string[]): string[] {
@@ -45,41 +56,56 @@ export const getPlateMetadataSuggestions = createServerFn()
       where: (p, { eq }) => eq(p.projectId, plate.projectId),
       columns: {
         TELESCOPE: true,
+        "TELESCOPE?": true,
         INSTRUME: true,
+        "INSTRUME?": true,
         DETECTOR: true,
+        "DETECTOR?": true,
         OBSERVER: true,
+        "OBSERVER?": true,
         SCANNER: true,
+        "SCANNER?": true,
         SCANRES: true,
+        "SCANRES?": true,
         SCANGAIN: true,
+        "SCANGAIN?": true,
         SCANSOFT: true,
+        "SCANSOFT?": true,
         SCANAUTH: true,
+        "SCANAUTH?": true,
         SCANCOL: true,
+        "SCANCOL?": true,
       },
     })
+
+    // A field marked as unknown isn't validated, so its leftover text can't be suggested
+    const known = (field: (typeof SUGGESTED_FIELDS)[number]) =>
+      plates.filter((p) => p[`${field}?`]).map((p) => p[field])
 
     const scannerDefaults: Record<string, ScannerDefaults> = {}
     for (const p of plates) {
       const scanner = p.SCANNER.trim()
-      if (!scanner) continue
+      if (!scanner || !p["SCANNER?"]) continue
       let entry = scannerDefaults[scanner]
       if (!entry) {
         entry = { SCANRES: "", SCANGAIN: "", SCANSOFT: "" }
         scannerDefaults[scanner] = entry
       }
-      if (!entry.SCANRES && p.SCANRES.trim()) entry.SCANRES = p.SCANRES
-      if (!entry.SCANGAIN && p.SCANGAIN.trim()) entry.SCANGAIN = p.SCANGAIN
-      if (!entry.SCANSOFT && p.SCANSOFT.trim()) entry.SCANSOFT = p.SCANSOFT
+      // Unknown values aren't validated, so they can't be offered to another plate
+      if (!entry.SCANRES && p["SCANRES?"] && p.SCANRES.trim()) entry.SCANRES = p.SCANRES
+      if (!entry.SCANGAIN && p["SCANGAIN?"] && p.SCANGAIN.trim()) entry.SCANGAIN = p.SCANGAIN
+      if (!entry.SCANSOFT && p["SCANSOFT?"] && p.SCANSOFT.trim()) entry.SCANSOFT = p.SCANSOFT
     }
 
     return {
-      TELESCOPE: distinct(plates.map((p) => p.TELESCOPE)),
-      INSTRUME: distinct(plates.map((p) => p.INSTRUME)),
-      DETECTOR: distinct([...KNOWN_DETECTOR_EMULSIONS, ...plates.map((p) => p.DETECTOR)]),
-      OBSERVER: distinct(plates.map((p) => p.OBSERVER)),
-      SCANNER: distinct(plates.map((p) => p.SCANNER)),
-      SCANSOFT: distinct(plates.map((p) => p.SCANSOFT)),
-      SCANAUTH: distinct(plates.map((p) => p.SCANAUTH)),
-      SCANCOL: distinct(plates.map((p) => p.SCANCOL)),
+      TELESCOPE: distinct(known("TELESCOPE")),
+      INSTRUME: distinct(known("INSTRUME")),
+      DETECTOR: distinct([...KNOWN_DETECTOR_EMULSIONS, ...known("DETECTOR")]),
+      OBSERVER: distinct(known("OBSERVER")),
+      SCANNER: distinct(known("SCANNER")),
+      SCANSOFT: distinct(known("SCANSOFT")),
+      SCANAUTH: distinct(known("SCANAUTH")),
+      SCANCOL: distinct(known("SCANCOL")),
       scannerDefaults,
     }
   })
