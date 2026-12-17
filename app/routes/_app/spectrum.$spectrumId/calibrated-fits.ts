@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { db } from "~/db"
 import { calibrateByLamps } from "~/lib/calibrate-by-lamps"
 import { calibratedSpectrumToFITS, observationToFITSFilename, unknownable } from "~/lib/fits"
+import { obsLabel } from "~/lib/obs-n"
 import { orientedIntensity } from "~/lib/oriented-intensity"
 import { legendreAlgoritm, linearRegression, piecewiseLinearRegression } from "~/lib/utils"
 
@@ -86,12 +87,10 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/calibrated-fits
         const wavelengthStart = calibrate(0)
         const wavelengthEnd = calibrate(lastPixel)
         const wavelengthStep =
-          orientedArr.length > 1
-            ? (wavelengthEnd - wavelengthStart) / (orientedArr.length - 1)
-            : 0
+          orientedArr.length > 1 ? (wavelengthEnd - wavelengthStart) / (orientedArr.length - 1) : 0
 
         const plate = observation.plate
-        const obsNameLabel = observation.OBJECT + "." + observation["OBS-N"]
+        const obsNameLabel = observation.OBJECT + "." + obsLabel(observation.name)
         const fileName = observationToFITSFilename(
           plate["PLATE-N"],
           obsNameLabel,
@@ -119,7 +118,7 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/calibrated-fits
           scannerNotes: unknownable(plate.SCANNOTE, plate["SCANNOTE?"]),
           scanCol: unknownable(plate.SCANCOL, plate["SCANCOL?"]),
           datePlt: unknownable(plate.DATEPLT, plate["DATEPLT?"]),
-          obsN: observation["OBS-N"] || undefined,
+          obsN: obsLabel(observation.name) || undefined,
           objectNotes: unknownable(observation.OBJNOTES, observation["OBJNOTES?"]),
           object: unknownable(observation.OBJECT, observation["OBJECT?"]),
           dateObs: unknownable(observation["DATE-OBS"], observation["DATE-OBS?"]),

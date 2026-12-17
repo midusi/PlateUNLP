@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { db } from "~/db"
 import { extractedSpectrumToFITS, observationToFITSFilename } from "~/lib/fits"
 import { extractedSpectrumMetadata } from "~/lib/fits/from-db"
+import { obsLabel } from "~/lib/obs-n"
 import { orientedIntensity } from "~/lib/oriented-intensity"
 
 export const Route = createFileRoute("/_app/spectrum/$spectrumId/fits")({
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/_app/spectrum/$spectrumId/fits")({
 
         const { observation } = spectrum
         const { plate } = observation
-        const obsNameLabel = observation.OBJECT + "." + observation["OBS-N"]
+        const obsNameLabel = observation.OBJECT + "." + obsLabel(observation.name)
         const fileName = observationToFITSFilename(
           plate["PLATE-N"],
           obsNameLabel,

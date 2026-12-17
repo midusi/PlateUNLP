@@ -1,3 +1,4 @@
+import { obsLabel } from "~/lib/obs-n"
 import type { SelectObservation, SelectPlate } from "~/types/db"
 import { unknownable } from "./index"
 import type { ExtractedSpectrumFITSMetadata } from "./sections"
@@ -33,7 +34,7 @@ export function extractedSpectrumMetadata(
     observer: unknownable(plate.OBSERVER, plate["OBSERVER?"]),
     instrument: unknownable(plate.INSTRUME, plate["INSTRUME?"]),
     detector: unknownable(plate.DETECTOR, plate["DETECTOR?"]),
-    obsN: observation["OBS-N"] || undefined,
+    obsN: obsLabel(observation.name) || undefined,
     objectNotes: unknownable(observation.OBJNOTES, observation["OBJNOTES?"]),
     object: unknownable(observation.OBJECT, observation["OBJECT?"]),
     dateObs: unknownable(observation["DATE-OBS"], observation["DATE-OBS?"]),
