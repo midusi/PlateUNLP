@@ -16,6 +16,8 @@ import { SpectrumsExtractor } from "./-components/SpectrumsExtractor"
 import { SpectrumsList } from "./-components/SpectrumsList"
 
 export const Route = createFileRoute("/_app/observation/$observationId/")({
+  // El autoguardado parte de los valores montados: otro registro necesita otra pantalla
+  remountDeps: ({ params }) => params,
   component: RouteComponent,
   ssr: "data-only",
   loader: async ({ params }) => {
@@ -58,7 +60,7 @@ function RouteComponent() {
   const { initialMetadata, plateMetadata, spectrums } = Route.useLoaderData()
 
   const plateFields = plateMetadataFields(plateMetadata)
-  const form = useObservationForm({ observationId, defaultValues: initialMetadata })
+  const form = useObservationForm(initialMetadata)
 
   /** La extracción necesita como mínimo un espectro de ciencia y una lámpara. */
   const canExtract =
@@ -79,7 +81,11 @@ function RouteComponent() {
 
   return (
     <div className="mx-auto w-full">
-      <ObservationMetadataForm form={form} OBSERVAT={initialMetadata.OBSERVAT} />
+      <ObservationMetadataForm
+        form={form}
+        observationId={observationId}
+        OBSERVAT={initialMetadata.OBSERVAT}
+      />
       <div className="h-8" />
       <ObservationDownloadButton
         form={form}
