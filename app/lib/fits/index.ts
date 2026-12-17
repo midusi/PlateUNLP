@@ -1,4 +1,6 @@
 import { FITS } from "fits2js"
+import { toASCII } from "../ascii"
+import { obsLabel } from "../obs-n"
 import {
   addCalibrationMetadata,
   addDataFileMetadata,
@@ -22,7 +24,7 @@ export type {
   ExtractedSpectrumFITSMetadata,
   PlateFITSMetadata,
   PlateMetadata,
-  SpectrumCropFITSMetadata
+  SpectrumCropFITSMetadata,
 } from "./sections"
 export { FITS_UNKNOWN }
 
@@ -161,12 +163,16 @@ export function plateToFITSFilename(plateNumber: string): string {
   return `${sanitizeFilename(plateNumber) || "plate"}.fits`
 }
 
+/** `plate.label.object.suffix`; empty parts are left out. */
 export function observationToFITSFilename(
   plateNumber: string | undefined,
-  objectName: string | undefined,
+  observation: { name: string; OBJECT: string },
   suffix: string,
-  extention : boolean = true,
+  extention: boolean = true,
 ): string {
-  const name = [plateNumber, objectName, suffix].filter(Boolean).join(".")
+  const name = [plateNumber, obsLabel(observation.name), observation.OBJECT, suffix]
+    .map((part) => toASCII(part).trim())
+    .filter(Boolean)
+    .join(".")
   return `${sanitizeFilename(name) || suffix}${extention ? ".fits" : ""}`
 }

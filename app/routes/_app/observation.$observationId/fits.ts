@@ -28,8 +28,7 @@ export const Route = createFileRoute("/_app/observation/$observationId/fits")({
         }
 
         const { plate } = observation
-        const obsNameLabel = observation.OBJECT + "." + obsLabel(observation.name)
-        const fileName = observationToFITSFilename(plate["PLATE-N"], obsNameLabel, "observation")
+        const fileName = observationToFITSFilename(plate["PLATE-N"], observation, "observation")
 
         // let image = await readUploadedFile(plate.image.id)
         let image = await readEditedFile(plate)
