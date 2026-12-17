@@ -2,6 +2,7 @@ import { Collapsible } from "@base-ui/react/collapsible"
 import { useRouter } from "@tanstack/react-router"
 import type { z } from "zod"
 import { AutocompleteFieldWithKnown } from "~/components/forms/autocomplete-field-with-known"
+import { MetadataSaveStatus } from "~/components/forms/MetadataSaveStatus"
 import { SelectObservatory } from "~/components/forms/SelectObservatory"
 import { TextFieldWithKnown } from "~/components/forms/text-field-with-known"
 import { TextAreaFieldWithKnown } from "~/components/forms/textarea-field-with-known"
@@ -16,46 +17,17 @@ import {
 import { Progress } from "~/components/ui/progress"
 import { Separator } from "~/components/ui/separator"
 import { useAppForm } from "~/hooks/use-app-form"
-import { notifyError } from "~/lib/notifications"
+import { useAutosave } from "~/hooks/use-autosave"
 import { cn } from "~/lib/utils"
 import { getPlateMetadataCompletion, PlateMetadataSchema } from "~/types/spectrum-metadata"
 import type { PlateMetadataSuggestions } from "../-actions/get-plate-metadata-suggestions"
 import { updatePlateMetadata } from "../-actions/update-plate-metadata"
 
-function usePlateForm({
-  plateId,
-  defaultValues,
-}: {
-  plateId: string
-  defaultValues: z.input<typeof PlateMetadataSchema>
-}) {
-  const router = useRouter()
-
+function usePlateForm(defaultValues: z.input<typeof PlateMetadataSchema>) {
   return useAppForm({
     defaultValues: defaultValues,
     // onMount so required-field errors (e.g. OBSERVAT on a new plate) show before the first edit
     validators: { onMount: PlateMetadataSchema, onChange: PlateMetadataSchema },
-    onSubmit: async ({ value, formApi }) => {
-      try {
-        await updatePlateMetadata({ data: { plateId, metadata: value } })
-        if (value["PLATE-N"] !== defaultValues["PLATE-N"]) {
-          // If the plate number has changed, we need to update the route title
-          router.invalidate()
-        }
-        formApi.reset(value)
-      } catch (error) {
-        notifyError("Failed to update plate metadata", error)
-      }
-    },
-    listeners: {
-      onChange: ({ formApi }) => {
-        // autosave logic
-        if (formApi.state.isValid) {
-          formApi.handleSubmit()
-        }
-      },
-      onChangeDebounceMs: 500,
-    },
   })
 }
 
@@ -76,7 +48,17 @@ export function PlateMetadataForm({
    */
   children?: (state: ReturnType<typeof usePlateForm>["state"]["values"]) => React.ReactNode
 }) {
-  const form = usePlateForm({ plateId, defaultValues })
+  const router = useRouter()
+  const form = usePlateForm(defaultValues)
+  const { status } = useAutosave(
+    form,
+    async (value) => {
+      await updatePlateMetadata({ data: { plateId, metadata: value } })
+      // If the plate number has changed, we need to update the route title
+      if (value["PLATE-N"] !== defaultValues["PLATE-N"]) router.invalidate()
+    },
+    "Failed to update plate metadata",
+  )
 
   return (
     <Collapsible.Root defaultOpen={true}>
@@ -282,34 +264,7 @@ export function PlateMetadataForm({
             />
           </CardContent>
           <CardFooter className="flex justify-end">
-            <form.Subscribe
-              selector={(formState) => [
-                formState.isValid,
-                formState.isSubmitting,
-                formState.isDirty,
-              ]}
-            >
-              {([isValid, isSubmitting, isDirty]) => (
-                <p className="flex items-center text-muted-foreground text-xs italic">
-                  {!isValid ? (
-                    <>
-                      <span>Changes aren't beign saved! Please fix the errors above</span>
-                      <span className="icon-[ph--warning-circle-bold] ml-1 size-3" />
-                    </>
-                  ) : isSubmitting || isDirty ? (
-                    <>
-                      <span>Saving changes...</span>
-                      <span className="icon-[ph--spinner-bold] ml-1 size-3 animate-spin" />
-                    </>
-                  ) : (
-                    <>
-                      <span>Metadata saved on database</span>
-                      <span className="icon-[ph--cloud-arrow-up-bold] ml-1 size-3" />
-                    </>
-                  )}
-                </p>
-              )}
-            </form.Subscribe>
+            <MetadataSaveStatus status={status} />
           </CardFooter>
         </Collapsible.Panel>
       </Card>

@@ -13,6 +13,8 @@ import { ObservationsList } from "./-components/ObservationsList"
 import { PlateMetadataForm } from "./-components/PlateMetadataForm"
 
 export const Route = createFileRoute("/_app/plate/$plateId/")({
+  // El autoguardado parte de los valores montados: otro registro necesita otra pantalla
+  remountDeps: ({ params }) => params,
   component: RouteComponent,
   ssr: "data-only",
   loader: async ({ context, params }) => {
