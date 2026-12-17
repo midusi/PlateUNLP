@@ -24,7 +24,13 @@ const STATUS: Record<SaveStatus, { text: string; icon: string; className?: strin
 export function CalibrationSaveStatus({ status }: { status: SaveStatus }) {
   const { text, icon, className } = STATUS[status]
   return (
-    <p role="status" className="flex items-center text-muted-foreground text-xs italic">
+    <p
+      role="status"
+      className={cn(
+        "flex items-center text-muted-foreground text-xs italic",
+        (status === "invalid" || status === "failed") && "text-destructive",
+      )}
+    >
       <span>{text}</span>
       <span className={cn("ml-1 size-3", icon, className)} />
     </p>
