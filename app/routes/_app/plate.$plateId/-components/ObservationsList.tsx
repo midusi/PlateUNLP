@@ -15,6 +15,7 @@ import type { Observation } from "../-actions/get-observations"
 import { getObservationDetections } from "../-actions/get-spectrums-detections"
 import { rotatePlateImage } from "../-actions/rotate-plate-image"
 import { updateObservation } from "../-actions/update-observation"
+import { ObservationsPanel } from "./ObservationsPanel"
 
 function generateSequentialLabel(index: number, prefix: string = "Obs."): string {
   const letter = String.fromCharCode(65 + (index % 26))
@@ -184,97 +185,114 @@ export function ObservationsList({
     onError: (error) => notifyError("Error rotating plate", error),
   })
 
+  const isNameTaken = (id: string, name: string | undefined) => {
+    const taken = boundingBoxes.some((box) => box.id !== id && (box.name ?? box.label) === name)
+    if (taken) {
+      notifyError(
+        "Error",
+        new Error(
+          `The name '${name}' already exists in another observation. Please choose a unique name.`,
+        ),
+      )
+    }
+    return taken
+  }
+
+  const saveBoundingBox = async (boundingBox: BoundingBox) => {
+    try {
+      const newName = boundingBox.label ?? boundingBox.name
+      if (isNameTaken(boundingBox.id, newName)) return
+
+      await updateObservation({
+        data: {
+          observationId: boundingBox.id,
+          name: newName,
+          "OBS-N": getObsNFromLabel(newName, boundingBoxes),
+          imageTop: Math.round(boundingBox.top),
+          imageLeft: Math.round(boundingBox.left),
+          imageWidth: Math.round(boundingBox.width),
+          imageHeight: Math.round(boundingBox.height),
+          imageAngle: boundingBox.angle ?? 0,
+        },
+      })
+      router.invalidate()
+    } catch (error) {
+      notifyError("Error saving observation", error)
+    }
+  }
+
+  const renameBoundingBox = (boundingBox: BoundingBox, name: string) => {
+    if (isNameTaken(boundingBox.id, name)) return false
+    const renamed = { ...boundingBox, label: name, name }
+    setBoundingBoxes((prev) => prev.map((box) => (box.id === renamed.id ? renamed : box)))
+    saveBoundingBox(renamed)
+    return true
+  }
+
   return (
     <Card className="overflow-hidden p-0">
-      <CardContent className="h-125 p-0">
-        <BoundingBoxer
-          imageSrc={`/api/plate/${plateId}/preview?v=${previewVersion}`}
-          boundingBoxes={boundingBoxes}
-          showRotateActions
-          showImageAdjustActions
-          onRotateLeft={() => {
-            if (rotatePlateMut.isPending) return
-            rotatePlateMut.mutate("left")
-          }}
-          onRotateRight={() => {
-            if (rotatePlateMut.isPending) return
-            rotatePlateMut.mutate("right")
-          }}
-          onBoundingBoxChange={(boundingBox) => {
-            setBoundingBoxes((prev) =>
-              prev.map((box) => (box.id === boundingBox.id ? { ...box, ...boundingBox } : box)),
-            )
-          }}
-          onBoundingBoxChangeEnd={async (boundingBox) => {
-            try {
-              const newName = boundingBox.label ?? boundingBox.name
-
-              // Validar que no exista otro nombre igual
-              const duplicateName = boundingBoxes.some(
-                (box) => box.id !== boundingBox.id && (box.name ?? box.label) === newName,
+      <CardContent className="flex flex-col p-0 lg:h-125 lg:flex-row">
+        <div className="h-125 min-w-0 flex-1 lg:h-full">
+          <BoundingBoxer
+            imageSrc={`/api/plate/${plateId}/preview?v=${previewVersion}`}
+            boundingBoxes={boundingBoxes}
+            showRotateActions
+            showImageAdjustActions
+            onRotateLeft={() => {
+              if (rotatePlateMut.isPending) return
+              rotatePlateMut.mutate("left")
+            }}
+            onRotateRight={() => {
+              if (rotatePlateMut.isPending) return
+              rotatePlateMut.mutate("right")
+            }}
+            onBoundingBoxChange={(boundingBox) => {
+              setBoundingBoxes((prev) =>
+                prev.map((box) => (box.id === boundingBox.id ? { ...box, ...boundingBox } : box)),
               )
-              if (duplicateName) {
-                notifyError("Error", new Error(`The name '${newName}' already exists in another observation. Please choose a unique name.`))
-                return
-              }
-
-              await updateObservation({
-                data: {
-                  observationId: boundingBox.id,
-                  name: newName,
-                  "OBS-N": getObsNFromLabel(newName, boundingBoxes),
-                  imageTop: Math.round(boundingBox.top),
-                  imageLeft: Math.round(boundingBox.left),
-                  imageWidth: Math.round(boundingBox.width),
-                  imageHeight: Math.round(boundingBox.height),
-                  imageAngle: boundingBox.angle ?? 0,
-                },
-              })
-              router.invalidate()
-            } catch (error) {
-              notifyError("Error saving observation", error)
-            }
-          }}
-          onBoundingBoxAdd={(boundingBox) => addObservationMut.mutate(boundingBox)}
-          onBoundingBoxDelete={(id) => deleteObservationMut.mutate(id)}
-          showBBList={true}
-        >
-          <Button
-            size="sm"
-            variant="default"
-            disabled={addObservationMut.isPending || getObservationsDetectionsMut.isPending}
-            onClick={() => {
-              getObservationsDetectionsMut.mutate(plateId)
             }}
-            className="h-7"
+            onBoundingBoxChangeEnd={saveBoundingBox}
+            onBoundingBoxAdd={(boundingBox) => addObservationMut.mutate(boundingBox)}
+            onBoundingBoxDelete={(id) => deleteObservationMut.mutate(id)}
           >
-            <span
-              className={cn(
-                addObservationMut.isPending
+            <Button
+              size="sm"
+              variant="default"
+              disabled={addObservationMut.isPending || getObservationsDetectionsMut.isPending}
+              onClick={() => {
+                getObservationsDetectionsMut.mutate(plateId)
+              }}
+              className="h-7"
+            >
+              <span
+                className={cn(
+                  addObservationMut.isPending
+                    ? "icon-[ph--spinner-bold] animate-spin"
+                    : "icon-[ph--magic-wand-bold]",
+                )}
+              />
+              Autodetect
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              title="Delete Observations"
+              disabled={deleteObservationsMut.isPending || boundingBoxes.length === 0}
+              onClick={() => {
+                deleteObservationsMut.mutate(plateId)
+              }}
+              className="h-7 w-7 p-0"
+            >
+              <span className={cn(
+                deleteObservationsMut.isPending
                   ? "icon-[ph--spinner-bold] animate-spin"
-                  : "icon-[ph--magic-wand-bold]",
-              )}
-            />
-            Autodetect
-          </Button>
-          <Button
-            size="sm"
-            variant="destructive"
-            title="Delete Observations"
-            disabled={deleteObservationsMut.isPending || boundingBoxes.length === 0}
-            onClick={() => {
-              deleteObservationsMut.mutate(plateId)
-            }}
-            className="h-7 w-7 p-0"
-          >
-            <span className={cn(
-              deleteObservationsMut.isPending
-                ? "icon-[ph--spinner-bold] animate-spin"
-                : "icon-[ph--broom] text-base"
-            )} />
-            <span className="sr-only">Delete Observations</span>
-          </Button>
-        </BoundingBoxer>
+                  : "icon-[ph--broom] text-base"
+              )} />
+              <span className="sr-only">Delete Observations</span>
+            </Button>
+          </BoundingBoxer>
+        </div>
+        <ObservationsPanel boundingBoxes={boundingBoxes} onRename={renameBoundingBox} />
       </CardContent>
     </Card>
   )
