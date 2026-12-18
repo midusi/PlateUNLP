@@ -356,7 +356,6 @@ export function SpectrumsList({
         <BoundingBoxer
           imageSrc={`/api/observation/${observationId}/preview`}
           boundingBoxes={visibleBoxes}
-          showBBList={false}
           keepEndLines
           showImageAdjustActions
           onBoundingBoxChange={(changedBox, info) => {
