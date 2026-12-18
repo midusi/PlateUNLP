@@ -472,7 +472,7 @@ function BoundingBoxControls({
   }, [])
 
   return (
-    <Toolbar.Root className="relative z-10 m-2 flex h-9 shrink-0 items-center gap-1 rounded-md border bg-background p-1 shadow-xs">
+    <Toolbar.Root className="relative z-10 flex h-12 shrink-0 items-center gap-1 border-b bg-background px-2 py-2">
       <ToggleGroup
         value={[selectedTool]}
         onValueChange={(values) => {
