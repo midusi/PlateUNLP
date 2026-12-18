@@ -1,5 +1,4 @@
 import { Toggle, ToggleGroup, Toolbar } from "@base-ui/react"
-import { Link } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   type ReactZoomPanPinchRef,
@@ -139,12 +138,6 @@ export type BoundingBoxerProps = {
   showImageAdjustActions?: boolean
 
   /**
-   * Mostrar listado de bounding boxes en la parte inferior
-   * @default false
-   */
-  showBBList?: boolean
-
-  /**
    * Aditional actions to be rendered inside the toolbar.
    */
   children?: React.ReactNode
@@ -178,7 +171,6 @@ export function BoundingBoxer({
   showZoomActions = true,
   showRotateActions = false,
   showImageAdjustActions = false,
-  showBBList = false,
   onRotateLeft,
   onRotateRight,
   children,
@@ -349,118 +341,11 @@ export function BoundingBoxer({
               limits={{ x: imageSize.width, y: imageSize.height }}
             />
           </TransformComponent>
-          {showBBList && (
-            <BoundingBoxList
-              boundingBoxes={boundingBoxes}
-              onChange={onBoundingBoxChange}
-              onChangeEnd={onBoundingBoxChangeEnd}
-            />
-          )}
         </TransformWrapper>
       ) : (
         <p>Loading...</p>
       )}
     </div>
-  )
-}
-
-function BoundingBoxList({
-  boundingBoxes,
-  onChange,
-  onChangeEnd,
-}: {
-  boundingBoxes: BoundingBox[]
-  onChange?: (boundingBox: BoundingBox) => void
-  onChangeEnd?: (boundingBox: BoundingBox) => void
-}) {
-  if (boundingBoxes.length === 0) return
-
-  const [labels, setLabels] = useState<Record<string, string>>({})
-  const focusListenerRef = useRef<((e: PointerEvent) => void) | null>(null)
-
-  useEffect(() => {
-    const map: Record<string, string> = {}
-    boundingBoxes.forEach((bb) => (map[bb.id] = bb.label ?? ""))
-    setLabels(map)
-  }, [boundingBoxes])
-
-  return (
-    <Toolbar.Root
-      id="bounding-boxes-list"
-      className="relative z-10 m-2 flex h-9 shrink-0 items-center gap-1 rounded-md border bg-background p-1 shadow-xs"
-    >
-      <ToggleGroup defaultValue={[boundingBoxes[0].id]} orientation="horizontal">
-        {boundingBoxes.map((bb) => {
-          // Save helper ensures same behavior for blur and Enter key
-          const saveLabel = (value: string) => {
-            const newLabel = value
-            if (newLabel !== bb.label) {
-              const updated = { ...bb, label: newLabel, name: newLabel }
-              onChange?.(updated)
-              onChangeEnd?.(updated)
-            }
-          }
-
-          return (
-            <Toolbar.Button
-              key={bb.id}
-              render={
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-8 w-auto min-w-fit gap-0 pr-1.5 data-pressed:bg-accent! data-pressed:text-primary!"
-                />
-              }
-              title={bb.label}
-            >
-              <Link
-                className="flex w-full flex-row items-center justify-center"
-                to="/observation/$observationId"
-                params={{ observationId: bb.id }}
-              >
-                <span className="icon-[ph--rectangle-dashed-bold] size-5" style={{ color: bb.color }} />
-              </Link>
-              <div className="ml-1 flex h-2 w-35 min-w-35 flex-row items-center justify-center rounded-full text-sm">
-                <input
-                  className="w-full"
-                  value={labels[bb.id] ?? ""}
-                  onChange={(e) => setLabels((p) => ({ ...p, [bb.id]: e.target.value }))}
-                  onFocus={(e) => {
-                    // When focused, add a document listener so clicks outside will blur the input.
-                    // Use pointerdown + setTimeout to ensure blur happens after focus/mouse ordering.
-                    const inputEl = e.currentTarget as HTMLInputElement
-                    focusListenerRef.current = (ev: PointerEvent) => {
-                      const target = ev.target
-                      if (!(target instanceof Node) || !inputEl.contains(target as Node)) {
-                        setTimeout(() => inputEl.blur(), 0)
-                      }
-                    }
-                    document.addEventListener("pointerdown", focusListenerRef.current)
-                  }}
-                  onBlur={(e) => {
-                    // Remove the outside-click listener
-                    if (focusListenerRef.current) {
-                      document.removeEventListener("pointerdown", focusListenerRef.current)
-                      focusListenerRef.current = null
-                    }
-                    // Use saveLabel to guarantee same behavior
-                    saveLabel(e.currentTarget.value)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault()
-                      // call saveLabel directly and then blur to keep same flow
-                      saveLabel((e.currentTarget as HTMLInputElement).value)
-                      ;(e.currentTarget as HTMLInputElement).blur()
-                    }
-                  }}
-                />
-              </div>
-            </Toolbar.Button>
-          )
-        })}
-      </ToggleGroup>
-    </Toolbar.Root>
   )
 }
 
