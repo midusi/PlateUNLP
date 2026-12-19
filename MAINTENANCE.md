@@ -1,6 +1,6 @@
 # Maintenance
 
-Steps for developers to ship a release to the production instance of the laboratori (Coolify, server `unlpdev1`). Other installations have their own procedure.
+Steps for developers to ship a release to the production instance of the laboratory (Coolify, server `unlpdev1`). Other installations have their own procedure.
 
 > [!WARNING]
 > Never run `pnpm db:init` with production variables set: it deletes `.local/` and seeds the database with the development data.
