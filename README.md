@@ -104,6 +104,8 @@ We're using [libSQL](https://github.com/tursodatabase/libsql) as our database so
 
 We recommend hosting a libSQL server for easy access from the outside for maintenance and backups. You can find more about this [here](docs/maintenance/libsql.mdx).
 
+The steps to ship a release to production, including applying migrations, are in [MAINTENANCE.md](MAINTENANCE.md).
+
 ## Migrations
 
 To manage database schema changes, we use Drizzle ORM's migration system. You can create and apply migrations using the following commands:
