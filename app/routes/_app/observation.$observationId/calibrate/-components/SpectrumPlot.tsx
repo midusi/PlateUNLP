@@ -7,7 +7,7 @@ import { Group } from "@visx/group"
 import { scaleLinear } from "@visx/scale"
 import { AreaClosed, Bar, Line, LinePath } from "@visx/shape"
 import { defaultStyles, TooltipWithBounds } from "@visx/tooltip"
-import { useId, useMemo, useState } from "react"
+import { useId, useMemo, useRef, useState } from "react"
 import { Button } from "~/components/ui/button"
 import { useViewportGestures, useXViewport } from "~/hooks/use-x-viewport"
 import { cn } from "~/lib/utils"
@@ -22,6 +22,8 @@ const LABEL_HEIGHT = 15
 const LABEL_ROW_HEIGHT = 17
 /** El zoom vertical se guarda en milesimas del eje completo, asi no depende de la intensidad. */
 const Y_UNITS = 1000
+/** Un movimiento menor a esto (en px) entre pointerdown y pointerup es un clic, no un arrastre. */
+const DRAG_THRESHOLD = 3
 
 /** Colores de las marcas: oscuro donde la linea del espectro puede ser naranja o roja. */
 const MARK_TONES = {
@@ -94,6 +96,10 @@ interface SpectrumPlotProps {
    */
   onPick?: (x: number, visibleFraction: number) => void
   onDeleteMark?: (index: number) => void
+  /** Mientras se arrastra una marca. `x` en unidades del eje X. */
+  onMoveMark?: (index: number, x: number) => void
+  /** Al soltar tras un arrastre real (no tras un clic). `visibleFraction` como en `onPick`. */
+  onMoveMarkEnd?: (index: number, x: number, visibleFraction: number) => void
   /** Texto que acompaña al cursor; sin esto solo se dibuja la linea. */
   tooltipFormat?: (x: number) => string
   legend?: { label: string; color: string }[]
@@ -115,6 +121,8 @@ export function SpectrumPlot({
   marks = [],
   onPick,
   onDeleteMark,
+  onMoveMark,
+  onMoveMarkEnd,
   tooltipFormat,
   legend = [],
   markTone = "coral",
@@ -179,10 +187,69 @@ export function SpectrumPlot({
     if (point) setCursor(point.x - MARGIN.left)
   }
 
+  /** Parte del eje X que se esta viendo (1 sin zoom). */
+  function getVisibleFraction() {
+    return (xView.viewport.end - xView.viewport.start) / xView.length
+  }
+
   function handleClick(event: React.MouseEvent<SVGRectElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
-    const visibleFraction = (xView.viewport.end - xView.viewport.start) / xView.length
-    onPick?.(xScale.invert(event.clientX - rect.left), visibleFraction)
+    onPick?.(xScale.invert(event.clientX - rect.left), getVisibleFraction())
+  }
+
+  /** Arrastre en curso de una marca. */
+  const drag = useRef<{
+    index: number
+    startClientX: number
+    startX: number
+    moved: boolean
+  } | null>(null)
+
+  /** Posicion de la marca arrastrada: el delta en px pasa a unidades del eje, conservando donde se la agarro. */
+  function dragX(clientX: number) {
+    const d = drag.current
+    if (!d) return 0
+    const perPixel = (visibleMax - visibleMin) / plotWidth
+    const x = d.startX + (clientX - d.startClientX) * perPixel
+    /** Se limita a lo visible: si la marca saliera del rango se desmontaria y se perderia la captura. */
+    return Math.min(Math.max(x, visibleMin), visibleMax)
+  }
+
+  function handleMarkDown(event: React.PointerEvent<SVGRectElement>, mark: SpectrumMark) {
+    if (event.button !== 0) return
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag.current = {
+      index: mark.index,
+      startClientX: event.clientX,
+      startX: mark.x,
+      moved: false,
+    }
+  }
+
+  function handleMarkMove(event: React.PointerEvent<SVGRectElement>) {
+    const d = drag.current
+    if (!d || plotWidth === 0) return
+    if (!d.moved && Math.abs(event.clientX - d.startClientX) < DRAG_THRESHOLD) return
+    d.moved = true
+    onMoveMark?.(d.index, dragX(event.clientX))
+  }
+
+  function handleMarkUp(event: React.PointerEvent<SVGRectElement>) {
+    const d = drag.current
+    if (!d) return
+    const { index, moved } = d
+    const x = dragX(event.clientX)
+    drag.current = null
+    /** Sin movimiento real fue un clic: no se mueve nada. */
+    if (moved) onMoveMarkEnd?.(index, x, getVisibleFraction())
+  }
+
+  function handleMarkCancel() {
+    const d = drag.current
+    drag.current = null
+    /** Si el navegador cancela el gesto, la marca vuelve a donde estaba. */
+    if (d?.moved) onMoveMark?.(d.index, d.startX)
   }
 
   return (
@@ -282,27 +349,23 @@ export function SpectrumPlot({
                     strokeWidth={1.5}
                     strokeDasharray="5,2"
                   />
-                  {onDeleteMark && (
-                    // biome-ignore lint/a11y/useSemanticElements: dentro de un svg no hay <button>
+                  {onMoveMark && (
                     <rect
-                      x={x - 3}
+                      data-no-pan
+                      x={x - 4}
                       y={0}
-                      width={6}
+                      width={8}
                       height={PLOT_HEIGHT}
                       fill="transparent"
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Delete point #${mark.index}`}
-                      style={{ cursor: DELETE_CURSOR }}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onDeleteMark(mark.index)
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") onDeleteMark(mark.index)
-                      }}
+                      className="cursor-ew-resize"
+                      style={{ touchAction: "none" }}
+                      onPointerDown={(event) => handleMarkDown(event, mark)}
+                      onPointerMove={handleMarkMove}
+                      onPointerUp={handleMarkUp}
+                      onPointerCancel={handleMarkCancel}
+                      onClick={(event) => event.stopPropagation()}
                     >
-                      <title>{`Delete ${mark.label}`}</title>
+                      <title>{`Drag to move ${mark.label}`}</title>
                     </rect>
                   )}
                 </g>
@@ -332,6 +395,34 @@ export function SpectrumPlot({
                   >
                     {labels[i].text}
                   </text>
+                  {onDeleteMark && (
+                    // biome-ignore lint/a11y/useSemanticElements: dentro de un svg no hay <button>
+                    <g
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Delete point #${mark.index}`}
+                      transform={`translate(${labels[i].width / 2}, 0)`}
+                      className="select-none outline-none"
+                      style={{ cursor: DELETE_CURSOR }}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onDeleteMark(mark.index)
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") onDeleteMark(mark.index)
+                      }}
+                    >
+                      <title>{`Delete ${mark.label}`}</title>
+                      <circle r={9} fill="transparent" />
+                      <circle r={6} className={tone.box} />
+                      <path
+                        d="M-2.5 -2.5L2.5 2.5M2.5 -2.5L-2.5 2.5"
+                        className={tone.line}
+                        fill="none"
+                        strokeWidth={1.5}
+                      />
+                    </g>
+                  )}
                 </g>
               ))}
             </g>
