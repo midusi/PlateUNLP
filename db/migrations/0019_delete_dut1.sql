@@ -1,0 +1,1 @@
+ALTER TABLE `iers_bulletin_a` DROP COLUMN `dut1`;

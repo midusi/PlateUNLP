@@ -2,10 +2,10 @@
 
 import "dotenv/config"
 
-import { readFile } from "node:fs/promises"
-import path from "node:path"
 import { eq } from "drizzle-orm"
 import { reset } from "drizzle-seed"
+import { readFile } from "node:fs/promises"
+import path from "node:path"
 import pc from "picocolors"
 import { z } from "zod"
 import { getJulianDate, getModifiedJulianDate } from "~/lib/astronomical/datetime"
@@ -159,7 +159,6 @@ async function seedIERSBulletinA() {
             mdj: parseFloat(line.slice(7, 15).trim()),
             pmX: parseFloat(line.slice(18, 27).trim()),
             pmY: parseFloat(line.slice(37, 46).trim()),
-            dut1: parseFloat(line.slice(58, 68).trim()),
           },
         ]
       })
