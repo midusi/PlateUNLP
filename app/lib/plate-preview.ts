@@ -1,10 +1,9 @@
 import { and, eq } from "drizzle-orm"
-import sharp from "sharp"
 import { db } from "~/db"
 import * as s from "~/db/schema"
 import { auth } from "~/lib/auth"
 import { bufferToArrayBuffer } from "~/lib/node"
-import { readEditedFile } from "~/lib/uploads"
+import { readPlateImageForDisplay } from "~/lib/uploads"
 
 export async function getPlatePreviewResponse(
   request: Request,
@@ -34,9 +33,7 @@ export async function getPlatePreviewResponse(
     if (!membership) return new Response("Forbidden", { status: 403 })
   }
 
-  // let image = await readUploadedFile(plate.image.id)
-  let image = await readEditedFile(plate)
-  image = await sharp(image).toColorspace("srgb").png().toBuffer()
+  const image = await readPlateImageForDisplay(plate).png().toBuffer()
 
   return new Response(bufferToArrayBuffer(image), {
     headers: {

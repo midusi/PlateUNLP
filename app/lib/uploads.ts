@@ -60,16 +60,6 @@ export async function readUploadedFile(id: string): Promise<Buffer> {
   return await fs.readFile(`${env.UPLOADS_DIR}/${id}`)
 }
 
-export async function readEditedFile(plate: PlateWithImage): Promise<Buffer> {
-  const imageId = plate.image?.id || plate.imageId;
-  let i = sharp(await readUploadedFile(imageId)).rotate(plate.imageRotation || 0);
-  if (plate.imageInverted) {
-    i = i.negate({ alpha: false });
-  }
-  const buf = await i.toBuffer();
-  return buf;
-}
-
 /**
  * Imagen de la placa tal como la ve el usuario (con su rotacion e inversion), sin perder
  * informacion: es una tuberia de `sharp` armada sobre el archivo original, que no codifica

@@ -5,7 +5,7 @@ import * as s from "~/db/schema"
 import { auth } from "~/lib/auth"
 import { bufferToArrayBuffer } from "~/lib/node"
 import { buildGeometryMask, isAxisAligned } from "~/lib/oriented-box"
-import { readEditedFile, readPlateImage, toGreyUint16Buffer } from "~/lib/uploads"
+import { readPlateImage, readPlateImageForDisplay, toGreyUint16Buffer } from "~/lib/uploads"
 
 async function getAuthorizedObservation(request: Request, observationId: string) {
   const session = await auth.api.getSession({ headers: request.headers })
@@ -38,8 +38,8 @@ async function getAuthorizedObservation(request: Request, observationId: string)
 type ObservationGeometry = Parameters<typeof buildGeometryMask>[0]
 
 /** Recorta la imagen de la placa al rectangulo de la observacion. */
-function cropObservation(plateImage: Buffer, observation: ObservationGeometry): Sharp {
-  return sharp(plateImage).extract({
+function cropObservation(plateImage: Sharp, observation: ObservationGeometry): Sharp {
+  return plateImage.extract({
     height: observation.imageHeight,
     top: observation.imageTop,
     left: observation.imageLeft,
@@ -72,7 +72,7 @@ function blackOutsideBox(
  * negro (salvo con `raw`). Una observacion sin inclinacion se devuelve tal cual.
  */
 export async function observationPreviewPng(
-  plateImage: Buffer,
+  plateImage: Sharp,
   observation: ObservationGeometry,
   { raw = false }: { raw?: boolean } = {},
 ): Promise<Buffer> {
@@ -93,12 +93,11 @@ export async function getObservationPreviewResponse(
   if (result.response) return result.response
 
   const { observation } = result
-  // let image = await readUploadedFile(observation.plate.image.id)
-  let image = await readEditedFile(observation.plate)
   // `?raw=1`: el recorte tal cual, sin el negro fuera de la caja de la observacion. Es solo
   // para mostrar (la vista "sin nivelar" de la extraccion); la extraccion lee `/image`.
   const raw = new URL(request.url).searchParams.get("raw") === "1"
-  image = await observationPreviewPng(image, observation, { raw })
+  const plateImage = readPlateImageForDisplay(observation.plate)
+  const image = await observationPreviewPng(plateImage, observation, { raw })
 
   return new Response(bufferToArrayBuffer(image), {
     headers: {
@@ -120,12 +119,7 @@ export async function getObservationImageResponse(
   // esta en la placa, sin tapar nada y con la profundidad del escaneo. El negro fuera de la
   // caja es solo para mostrar.
   const image = await toGreyUint16Buffer(
-    readPlateImage(observation.plate).extract({
-      height: observation.imageHeight,
-      top: observation.imageTop,
-      left: observation.imageLeft,
-      width: observation.imageWidth,
-    }),
+    cropObservation(readPlateImage(observation.plate), observation),
   )
 
   return new Response(bufferToArrayBuffer(image), {
