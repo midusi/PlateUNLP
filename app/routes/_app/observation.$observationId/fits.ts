@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router"
-import sharp from "sharp"
 import { db } from "~/db"
 import { observationToFITSFilename, spectrumCropToFITS, unknownable } from "~/lib/fits"
 import { flipVerticalUint16 } from "~/lib/fits/utils"
 import { log } from "~/lib/log"
 import { obsLabel } from "~/lib/obs-n"
-import { readEditedFile } from "~/lib/uploads"
+import { readPlateImage, toGreyUint16Buffer } from "~/lib/uploads"
 
 export const Route = createFileRoute("/_app/observation/$observationId/fits")({
   server: {
@@ -30,20 +29,14 @@ export const Route = createFileRoute("/_app/observation/$observationId/fits")({
         const { plate } = observation
         const fileName = observationToFITSFilename(plate["PLATE-N"], observation, "observation")
 
-        // let image = await readUploadedFile(plate.image.id)
-        let image = await readEditedFile(plate)
-
-        image = await sharp(image)
-          .extract({
+        const image = await toGreyUint16Buffer(
+          readPlateImage(plate).extract({
             height: observation.imageHeight,
             top: observation.imageTop,
             left: observation.imageLeft,
             width: observation.imageWidth,
-          })
-          .toColorspace("b-w")
-          .extractChannel(0)
-          .raw({ depth: "ushort" })
-          .toBuffer()
+          }),
+        )
 
         const pixels = new Uint16Array(
           image.buffer,

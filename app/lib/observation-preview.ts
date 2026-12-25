@@ -5,7 +5,7 @@ import * as s from "~/db/schema"
 import { auth } from "~/lib/auth"
 import { bufferToArrayBuffer } from "~/lib/node"
 import { buildGeometryMask, isAxisAligned } from "~/lib/oriented-box"
-import { readEditedFile } from "~/lib/uploads"
+import { readEditedFile, readPlateImage, toGreyUint16Buffer } from "~/lib/uploads"
 
 async function getAuthorizedObservation(request: Request, observationId: string) {
   const session = await auth.api.getSession({ headers: request.headers })
@@ -116,15 +116,17 @@ export async function getObservationImageResponse(
   if (result.response) return result.response
 
   const { observation } = result
-  // let image = await readUploadedFile(observation.plate.image.id)
-  let image = await readEditedFile(observation.plate)
   // Es la imagen con la que se hacen las cuentas de la extraccion: el recorte tal cual
-  // esta en la placa, sin tapar nada. El negro fuera de la caja es solo para mostrar.
-  image = await cropObservation(image, observation)
-    .toColorspace("b-w")
-    .extractChannel(0)
-    .raw({ depth: "ushort" })
-    .toBuffer()
+  // esta en la placa, sin tapar nada y con la profundidad del escaneo. El negro fuera de la
+  // caja es solo para mostrar.
+  const image = await toGreyUint16Buffer(
+    readPlateImage(observation.plate).extract({
+      height: observation.imageHeight,
+      top: observation.imageTop,
+      left: observation.imageLeft,
+      width: observation.imageWidth,
+    }),
+  )
 
   return new Response(bufferToArrayBuffer(image), {
     headers: {
