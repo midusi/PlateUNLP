@@ -2,7 +2,7 @@ import type { InferSelectModel } from "drizzle-orm"
 import { eq } from "drizzle-orm"
 import { err, ok, type Result } from "neverthrow"
 import fs from "node:fs/promises"
-import sharp from "sharp"
+import sharp, { type Sharp } from "sharp"
 import { z } from "zod"
 import { SUPPORTED_PLATE_MIMETYPES } from "~/consts"
 import { db } from "~/db"
@@ -68,6 +68,43 @@ export async function readEditedFile(plate: PlateWithImage): Promise<Buffer> {
   }
   const buf = await i.toBuffer();
   return buf;
+}
+
+/**
+ * Imagen de la placa tal como la ve el usuario (con su rotacion e inversion), sin perder
+ * informacion: es una tuberia de `sharp` armada sobre el archivo original, que no codifica
+ * nada hasta que quien la usa le agrega su paso final (`extract`, `png`, `raw`...). Es el
+ * camino de todo lo que produce datos (extraccion y FITS).
+ */
+export function readPlateImage(plate: PlateWithImage): Sharp {
+  const imageId = plate.image?.id || plate.imageId
+  let image = sharp(`${env.UPLOADS_DIR}/${imageId}`).rotate(plate.imageRotation || 0)
+  if (plate.imageInverted) {
+    image = image.negate({ alpha: false })
+  }
+  return image
+}
+
+/**
+ * La misma imagen para mostrarla o detectar sobre ella: sRGB de 8 bits. Tambien es una
+ * tuberia sin ejecutar, asi que `sharp` reduce al leer y no arma la placa completa.
+ */
+export function readPlateImageForDisplay(plate: PlateWithImage): Sharp {
+  return readPlateImage(plate).toColorspace("srgb")
+}
+
+/**
+ * Un canal en gris como enteros de 16 bits sin signo (`Uint16Array` en bytes). Un original
+ * de 16 bits conserva todos sus valores; uno de 8 bits conserva los suyos (0-255) sin
+ * reescalar, porque `grey16` los multiplicaria por 257.
+ */
+export async function toGreyUint16Buffer(image: Sharp): Promise<Buffer> {
+  const { depth } = await image.metadata()
+  return image
+    .toColorspace(depth === "ushort" ? "grey16" : "b-w")
+    .extractChannel(0)
+    .raw({ depth: "ushort" })
+    .toBuffer()
 }
 
 export async function saveDebugImage(
