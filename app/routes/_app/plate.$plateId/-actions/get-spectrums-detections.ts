@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start"
 import { nanoid } from "nanoid"
 import { InferenceSession, Tensor } from "onnxruntime-node"
-import sharp from "sharp"
 import { z } from "zod"
 import { db } from "~/db"
 import { obsNFromIndex } from "~/lib/obs-n"
@@ -10,7 +9,7 @@ import {
   suppressDuplicates,
   toStoredGeometry,
 } from "~/lib/oriented-box"
-import { readEditedFile } from "~/lib/uploads"
+import { readPlateImageForDisplay } from "~/lib/uploads"
 
 /**
  * Función para obtener las detecciones de observaciones en una placa utilizando un modelo ONNX.
@@ -31,19 +30,12 @@ export const getObservationDetections = createServerFn()
       with: { image: true },
     })
     if (!plate) return new Response("Plate not found", { status: 404 })
-    //image = await sharp(image).rotate(plate.imageRotation).toColorspace("srgb").png().toBuffer()
-    /** Obtener imagen */
-    // const image = await readUploadedFile(plate.image.id)
-    const image = await readEditedFile(plate)
-
-    // 0. Obtener dimensiones originales
-    const originalMetadata = await sharp(image).metadata()
-    const origW = originalMetadata.width ?? 1
-    const origH = originalMetadata.height ?? 1
-    // 1. Obtener los píxeles CRUDOS (sin comprimir a PNG)
-    const { data: rawPixels, info } = await sharp(image)
+    // 0. Dimensiones de la placa ya rotada (las que guarda la base)
+    const origW = plate.imageWidth
+    const origH = plate.imageHeight
+    // 1. Obtener los píxeles CRUDOS (sin comprimir a PNG) de la placa reducida a 640x640
+    const { data: rawPixels, info } = await readPlateImageForDisplay(plate)
       .resize(640, 640, { fit: "contain", background: { r: 0, g: 0, b: 0 } })
-      .toColorspace("srgb")
       .removeAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true })
