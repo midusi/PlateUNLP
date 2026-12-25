@@ -1,10 +1,9 @@
 import { createServerFn } from "@tanstack/react-start"
 import { InferenceSession, Tensor } from "onnxruntime-node"
-import sharp from "sharp"
 import { z } from "zod"
 import { db } from "~/db"
 import { normalizeOrientedBoxRadians, orientedBoxExtent } from "~/lib/oriented-box"
-import { readEditedFile } from "~/lib/uploads"
+import { readPlateImageForDisplay } from "~/lib/uploads"
 import type { BBClassesProps } from "~/types/BBClasses"
 import type { BoundingBox } from "~/types/BoundingBox"
 
@@ -37,27 +36,20 @@ export const predictBoundingBoxes = createServerFn()
     if (!observation) throw new Error("Observation not found")
 
     // Obtener imagen de la observación (mismo recorte que preview)
-    const plateImage = await readEditedFile(observation.plate)
-    const image = await sharp(plateImage)
-      .extract({
-        height: observation.imageHeight,
-        top: observation.imageTop,
-        left: observation.imageLeft,
-        width: observation.imageWidth,
-      })
-      .toColorspace("srgb")
-      .png()
-      .toBuffer()
+    const image = readPlateImageForDisplay(observation.plate).extract({
+      height: observation.imageHeight,
+      top: observation.imageTop,
+      left: observation.imageLeft,
+      width: observation.imageWidth,
+    })
 
     // Pre-procesamiento: equivalente a prepare_input del frontend
-    const originalMetadata = await sharp(image).metadata()
-    const NATURALWIDTH = originalMetadata.width ?? 1
-    const NATURALHEIGHT = originalMetadata.height ?? 1
+    const NATURALWIDTH = observation.imageWidth
+    const NATURALHEIGHT = observation.imageHeight
 
     // Redimensionar a SIZE_M y obtener píxeles RGB
-    const { data: rawPixels, info } = await sharp(image)
-      .resize(SIZE_M, SIZE_M, { fit: "contain"  })
-      .toColorspace("srgb")
+    const { data: rawPixels, info } = await image
+      .resize(SIZE_M, SIZE_M, { fit: "contain" })
       .removeAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true })
