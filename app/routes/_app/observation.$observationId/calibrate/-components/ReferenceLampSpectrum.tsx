@@ -7,6 +7,8 @@ import { peakFinder } from "../../-utils/peak-finder"
 import { isTaken } from "../-utils/spectrum-marks"
 import { SpectrumPlot } from "./SpectrumPlot"
 
+const TAKEN_LINE = "Another mark is already on that line"
+
 type ReferenceLampSpectrumProps = {
   minWavelength: number
   maxWavelength: number
@@ -61,14 +63,40 @@ export function ReferenceLampSpectrum({
     }))
     .filter((mark) => mark.x >= minWavelength && mark.x <= maxWavelength)
 
-  function handlePick(x: number, visibleFraction: number) {
-    if (inRange.length === 0) return
+  /** Ajusta `x` al pico mas cercano. Lo usan el clic y el arrastre, para que queden igual de ajustados. */
+  function snapToPeak(x: number, visibleFraction: number) {
     /** El radio de ajuste al pico se achica con el zoom, para separar lineas juntas. */
-    const peak = peakFinder(inRange, x, 0.01 * visibleFraction)
-    if (isTaken(materialPoints, peak.wavelength)) {
-      return notifyError("Another mark is already on that line", "No mark was added.")
+    return peakFinder(inRange, x, 0.01 * visibleFraction).wavelength
+  }
+
+  function handlePick(x: number, visibleFraction: number, reach: number) {
+    if (inRange.length === 0) return
+    const peak = snapToPeak(x, visibleFraction)
+    if (isTaken(materialPoints, peak, undefined, reach)) {
+      return notifyError(TAKEN_LINE, "No mark was added.")
     }
-    setMaterialPoints([...materialPoints, { x: peak.wavelength, y: 0 }])
+    setMaterialPoints([...materialPoints, { x: peak, y: 0 }])
+  }
+
+  /** Solo cambia la longitud de onda; los pixeles marcados en las lamparas no se tocan. */
+  function setMarkX(index: number, x: number) {
+    setMaterialPoints(materialPoints.map((point, i) => (i === index ? { ...point, x } : point)))
+  }
+
+  /** Como en las lamparas empiricas: soltada encima de otra marca, vuelve a donde estaba. */
+  function handleMoveEnd(
+    index: number,
+    x: number,
+    visibleFraction: number,
+    reach: number,
+    startX: number,
+  ) {
+    if (inRange.length === 0) return setMarkX(index, startX)
+    const peak = snapToPeak(x, visibleFraction)
+    const onAnother = [x, peak].some((value) => isTaken(materialPoints, value, index, reach))
+    if (!onAnother) return setMarkX(index, peak)
+    setMarkX(index, startX)
+    notifyError(TAKEN_LINE, "The mark went back to where it was.")
   }
 
   return (
@@ -81,6 +109,8 @@ export function ReferenceLampSpectrum({
       marks={marks}
       onPick={handlePick}
       onDeleteMark={onDeleteIndex}
+      onMoveMark={setMarkX}
+      onMoveMarkEnd={handleMoveEnd}
       tooltipFormat={(x) =>
         inRange.length === 0
           ? "No data"
