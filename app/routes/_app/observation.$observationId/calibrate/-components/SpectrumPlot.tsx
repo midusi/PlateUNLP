@@ -24,6 +24,8 @@ const LABEL_ROW_HEIGHT = 17
 const Y_UNITS = 1000
 /** Un movimiento menor a esto (en px) entre pointerdown y pointerup es un clic, no un arrastre. */
 const DRAG_THRESHOLD = 3
+/** Medio ancho (en px) de la zona desde la que se agarra una marca. */
+const MARK_REACH = 4
 
 /** Colores de las marcas: oscuro donde la linea del espectro puede ser naranja o roja. */
 const MARK_TONES = {
@@ -92,14 +94,24 @@ interface SpectrumPlotProps {
   marks?: SpectrumMark[]
   /**
    * Click sobre el area de trazado. Sin esto el grafico es de solo lectura.
-   * `visibleFraction` es la parte del eje X que se esta viendo (1 sin zoom).
+   * `visibleFraction` es la parte del eje X que se esta viendo (1 sin zoom); `reach`, cuanto del eje
+   * cubre la zona de agarre de una marca.
    */
-  onPick?: (x: number, visibleFraction: number) => void
+  onPick?: (x: number, visibleFraction: number, reach: number) => void
   onDeleteMark?: (index: number) => void
   /** Mientras se arrastra una marca. `x` en unidades del eje X. */
   onMoveMark?: (index: number, x: number) => void
-  /** Al soltar tras un arrastre real (no tras un clic). `visibleFraction` como en `onPick`. */
-  onMoveMarkEnd?: (index: number, x: number, visibleFraction: number) => void
+  /**
+   * Al soltar tras un arrastre real (no tras un clic). `visibleFraction` y `reach` como en `onPick`;
+   * `startX` es donde estaba la marca antes de arrastrarla.
+   */
+  onMoveMarkEnd?: (
+    index: number,
+    x: number,
+    visibleFraction: number,
+    reach: number,
+    startX: number,
+  ) => void
   /** Texto que acompaña al cursor; sin esto solo se dibuja la linea. */
   tooltipFormat?: (x: number) => string
   legend?: { label: string; color: string }[]
@@ -192,9 +204,14 @@ export function SpectrumPlot({
     return (xView.viewport.end - xView.viewport.start) / xView.length
   }
 
+  /** La zona de agarre de una marca, en unidades del eje X. */
+  function getMarkReach() {
+    return plotWidth === 0 ? 0 : (MARK_REACH * (visibleMax - visibleMin)) / plotWidth
+  }
+
   function handleClick(event: React.MouseEvent<SVGRectElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
-    onPick?.(xScale.invert(event.clientX - rect.left), getVisibleFraction())
+    onPick?.(xScale.invert(event.clientX - rect.left), getVisibleFraction(), getMarkReach())
   }
 
   /** Arrastre en curso de una marca. */
@@ -238,11 +255,11 @@ export function SpectrumPlot({
   function handleMarkUp(event: React.PointerEvent<SVGRectElement>) {
     const d = drag.current
     if (!d) return
-    const { index, moved } = d
+    const { index, moved, startX } = d
     const x = dragX(event.clientX)
     drag.current = null
     /** Sin movimiento real fue un clic: no se mueve nada. */
-    if (moved) onMoveMarkEnd?.(index, x, getVisibleFraction())
+    if (moved) onMoveMarkEnd?.(index, x, getVisibleFraction(), getMarkReach(), startX)
   }
 
   function handleMarkCancel() {
@@ -352,9 +369,9 @@ export function SpectrumPlot({
                   {onMoveMark && (
                     <rect
                       data-no-pan
-                      x={x - 4}
+                      x={x - MARK_REACH}
                       y={0}
-                      width={8}
+                      width={2 * MARK_REACH}
                       height={PLOT_HEIGHT}
                       fill="transparent"
                       className="cursor-ew-resize"

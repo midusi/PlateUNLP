@@ -184,7 +184,9 @@ function RouteComponent() {
   )
   function functionForLamp(index: number) {
     const own = fit.lamps[index]
-    return typeof own === "function" ? own : fit.combined
+    if (typeof own === "function") return own
+    // Sin ajuste propio se dibuja con el de las demas; si no hay ninguno, se muestra por que fallo
+    return fit.combined instanceof CustomError ? (own ?? fit.combined) : fit.combined
   }
 
   const mirrorAxisLength = lampSignals[0]?.data.length || science.length
