@@ -72,6 +72,7 @@ export const ErrorCodes = {
   INSUFFICIENT_MATCHES: 502,
   LESS_DATA_THAN_DEGREE: 503,
   DEGREE_UNDEFINED: 504,
+  REPEATED_PIXEL: 505,
 }
 
 export class CustomError extends Error {

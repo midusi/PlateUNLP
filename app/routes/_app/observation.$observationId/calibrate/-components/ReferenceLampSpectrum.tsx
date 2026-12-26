@@ -2,7 +2,9 @@ import { useMemo } from "react"
 import { maxBy } from "~/lib/array-stats"
 import { materialsPalette } from "~/lib/materials-palette"
 import { clamp } from "~/lib/math"
+import { notifyError } from "~/lib/notifications"
 import { peakFinder } from "../../-utils/peak-finder"
+import { isTaken } from "../-utils/spectrum-marks"
 import { SpectrumPlot } from "./SpectrumPlot"
 
 type ReferenceLampSpectrumProps = {
@@ -63,6 +65,9 @@ export function ReferenceLampSpectrum({
     if (inRange.length === 0) return
     /** El radio de ajuste al pico se achica con el zoom, para separar lineas juntas. */
     const peak = peakFinder(inRange, x, 0.01 * visibleFraction)
+    if (isTaken(materialPoints, peak.wavelength)) {
+      return notifyError("Another mark is already on that line", "No mark was added.")
+    }
     setMaterialPoints([...materialPoints, { x: peak.wavelength, y: 0 }])
   }
 

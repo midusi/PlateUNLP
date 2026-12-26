@@ -1,8 +1,12 @@
 import { useMemo } from "react"
 import { maxBy } from "~/lib/array-stats"
+import { notifyError } from "~/lib/notifications"
 import { CustomError } from "~/lib/utils"
 import { peakFinder } from "../../-utils/peak-finder"
+import { isTaken } from "../-utils/spectrum-marks"
 import { SpectrumPlot, type useSpectrumZoom } from "./SpectrumPlot"
+
+const TAKEN_PEAK = "Another mark is already on that peak"
 
 interface EmpiricalSpectrumProps {
   data: {
@@ -53,15 +57,38 @@ export function EmpiricalSpectrum({
     ).wavelength
   }
 
-  function handlePick(x: number, visibleFraction: number) {
+  function handlePick(x: number, visibleFraction: number, reach: number) {
     if (!marks || data.length === 0) return
-    marks.onChange([...marks.points, { x: snapToPeak(x, visibleFraction), y: 0 }])
+    const peak = snapToPeak(x, visibleFraction)
+    if (isTaken(marks.points, peak, undefined, reach)) {
+      return notifyError(TAKEN_PEAK, "No mark was added.")
+    }
+    marks.onChange([...marks.points, { x: peak, y: 0 }])
   }
 
   /** Solo cambia `x` de la linea; su par en `materialPoints` no se toca. */
   function setMarkX(index: number, x: number) {
     if (!marks) return
     marks.onChange(marks.points.map((point, i) => (i === index ? { ...point, x } : point)))
+  }
+
+  /**
+   * Al soltar se ajusta al pico. Si se solto encima de otra marca, o el pico queda encima de una,
+   * vuelve a donde estaba: ajustar primero la corria a un pico vecino.
+   */
+  function handleMoveEnd(
+    index: number,
+    x: number,
+    visibleFraction: number,
+    reach: number,
+    startX: number,
+  ) {
+    if (!marks || data.length === 0) return
+    const peak = snapToPeak(x, visibleFraction)
+    const onAnother = [x, peak].some((value) => isTaken(marks.points, value, index, reach))
+    if (!onAnother) return setMarkX(index, peak)
+    setMarkX(index, startX)
+    notifyError(TAKEN_PEAK, "The mark went back to where it was.")
   }
 
   return (
@@ -82,11 +109,7 @@ export function EmpiricalSpectrum({
         onPick={marks && handlePick}
         onDeleteMark={marks?.onDeleteIndex}
         onMoveMark={marks && setMarkX}
-        onMoveMarkEnd={
-          marks && data.length > 0
-            ? (index, x, visibleFraction) => setMarkX(index, snapToPeak(x, visibleFraction))
-            : undefined
-        }
+        onMoveMarkEnd={marks && handleMoveEnd}
       />
       {pixelToWavelengthFunction instanceof CustomError && (
         <p className="text-center text-red-600 text-xs">{pixelToWavelengthFunction.message}</p>
